@@ -118,24 +118,29 @@ export default {
     if (request.method !== "GET") return reply({}, 405);
     const target = upstream(url);
     if (!target) return reply({}, 400);
+    let stage = "gateway";
     try {
       const response = await env.SHOP.fetch(target.toString(), {
         headers: {
           Accept: "application/json",
           "x-state": encodeURIComponent(url.searchParams.get("state") || ""),
         },
-        redirect: "error",
+        redirect: "manual",
       });
       if (
         !response.ok ||
         !response.headers.get("content-type")?.includes("application/json")
       )
-        return reply({}, 503);
+        return reply(
+          { error: "catalogue-response", status: response.status },
+          503,
+        );
+      stage = "catalogue-format";
       return reply(
         sanitize(target.searchParams.get("op"), await response.json()),
       );
     } catch {
-      return reply({}, 503);
+      return reply({ error: stage }, 503);
     }
   },
 };

@@ -48,8 +48,9 @@ for (let count = 0; ; count++) {
   }
 }
 const r = await check("/api/catalogue?op=brands");
-assert.equal(r.status, 200);
 const data = await r.json();
+if (!r.ok) console.log("Catalogue failed at", data.error, data.status);
+assert.equal(r.status, 200);
 assert.ok(
   data.list?.length > 0 &&
     Object.values(data.counts).reduce((a, b) => a + b, 0) > 200000,

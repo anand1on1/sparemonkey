@@ -84,7 +84,7 @@ test("Forward only anonymous public reads and select safe output fields", async 
       Accept: "application/json",
       "x-state": "Bihar",
     });
-    assert.equal(opts.redirect, "error");
+    assert.equal(opts.redirect, "manual");
     return Response.json({
       list: [
         { ...product, quote: {}, cost: 1, vendor: "test", source: "test" },
@@ -125,7 +125,10 @@ test("An unavailable origin cannot inject HTML into the preview", async (t) => {
     { SHOP: globalThis },
   );
   assert.equal(res.status, 503);
-  assert.deepEqual(await res.json(), {});
+  assert.deepEqual(await res.json(), {
+    error: "catalogue-response",
+    status: 200,
+  });
 });
 test("Search works with public highlights when the shop is unavailable", () => {
   const result = sample({ q: "BharatBenz alternator" });
