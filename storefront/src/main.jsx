@@ -634,7 +634,7 @@ function SearchBar({ value = "", big = false }) {
                       filter({ q, scope: "brand" });
                     }}
                   >
-                    Search all parts
+                    Clear filters
                   </button>
                 )}
                 <button
@@ -1000,7 +1000,7 @@ function Brands() {
                 <div className="branddeal">
                   <span>
                     {count
-                      ? fmt(count) + (count === 1 ? " part" : " parts")
+                      ? fmt(count) + " in full shop"
                       : live
                         ? "In stock"
                         : market
@@ -1171,7 +1171,7 @@ function Finder() {
                 </option>
                 {options.map(([key, n]) => (
                   <option key={key} value={key}>
-                    {vehicleLabel(key)} · {fmt(n)} parts
+                    {vehicleLabel(key)} · {fmt(n)} in full shop
                   </option>
                 ))}
               </Select>
@@ -1425,16 +1425,27 @@ function Records({ saved = false }) {
       </div>
       {res?.sample && (
         <p className="sample">
-          Showing preview selections.{" "}
+          {saved
+            ? "Showing saved parts available in this preview."
+            : res.list.length
+              ? "Showing featured parts only."
+              : "This search is outside the featured selection."}{" "}
           <a
             className="link"
             href={
               LIVE +
               "/?" +
-              new URLSearchParams({ view: "search", ...params, vehicle })
+              new URLSearchParams({
+                view: "search",
+                q: params.q || "",
+                brand: params.brand || "",
+                cat: params.cat ?? "",
+                scope: params.scope || "",
+                vehicle,
+              })
             }
           >
-            Check the full shop ↗
+            {saved ? "Open SpareBucket ↗" : "Search the full shop ↗"}
           </a>
         </p>
       )}
@@ -1469,10 +1480,20 @@ function Records({ saved = false }) {
         </>
       ) : (
         <Empty
-          title={saved ? "No saved parts yet" : "No matching parts"}
+          title={
+            saved
+              ? db.saved.length
+                ? "Saved parts unavailable"
+                : "No saved parts yet"
+              : res.sample
+                ? "No matches in this preview"
+                : "No matching parts"
+          }
           sub={
             saved
-              ? "Use the heart on a part to keep it here."
+              ? db.saved.length
+                ? "Try again when the full catalogue is available."
+                : "Use the heart on a part to keep it here."
               : chips.length
                 ? "Try the full catalogue or send the part number to the parts desk."
                 : "Check the part number or send your requirement to the parts desk."
@@ -1480,7 +1501,7 @@ function Records({ saved = false }) {
         >
           {!saved && chips.length > 0 && (
             <button className="btn outline" onClick={clear}>
-              Search all parts
+              Clear filters
             </button>
           )}
           <button
@@ -1857,9 +1878,7 @@ function Garage() {
           <div className="between record" key={k}>
             <div>
               <b>{vehicleLabel(k)}</b>
-              <small>
-                {fmt(n)} catalogue {n === 1 ? "part" : "parts"}
-              </small>
+              <small>{fmt(n)} in full shop</small>
               <button
                 className="link"
                 onClick={() =>
@@ -1944,8 +1963,11 @@ function Help() {
   return (
     <div className="stack">
       <p>
-        This is a preview of the SpareBucket buyer website. Search the public
-        catalogue, save parts, build a comparison or prepare a job card.
+        This is a preview of the SpareBucket buyer website. If the live
+        catalogue is unavailable, search covers featured parts and recently
+        viewed results. Brand and vehicle totals refer to the full shop. Search
+        the public catalogue, save parts, build a comparison or prepare a job
+        card.
       </p>
       <p>
         Your garage, cart and delivery preference stay in this browser. Any
@@ -2137,6 +2159,7 @@ function Store() {
     get({ op: "brands" }).then((r) => {
       setMarket(r.list);
       updateInfo({
+        sample: !!r.sample,
         counts: r.counts,
         vehicles: r.vehicles.length ? r.vehicles : stats.vehicles,
       });
@@ -2236,8 +2259,12 @@ function Store() {
     <ctx.Provider value={value}>
       <div className="preview">
         <div className="wrap">
-          <button onClick={links.help}>Storefront preview</button>
-          <a href={LIVE}>Order on SpareBucket ↗</a>
+          <button onClick={links.help}>
+            {info.sample ? "Preview · Featured parts" : "Storefront preview"}
+          </button>
+          <a href={LIVE}>
+            {info.sample ? "Full shop ↗" : "Order on SpareBucket ↗"}
+          </a>
         </div>
       </div>
       <Header />
