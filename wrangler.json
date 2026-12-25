@@ -1,0 +1,13 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "sparebucket-finder",
+  "main": "worker/index.mjs",
+  "compatibility_date": "2026-12-15",
+  "workers_dev": true,
+  "preview_urls": false,
+  "durable_objects": {
+    "bindings": [{ "name": "CATALOGUE", "class_name": "Catalogue" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Catalogue"] }],
+  "rules": [{ "type": "Text", "globs": ["**/*.html"], "fallthrough": true }]
+}

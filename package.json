@@ -1,0 +1,23 @@
+{
+  "name": "sparebucket-finder",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "dev": "npm run build && wrangler dev --ip 127.0.0.1",
+    "deploy": "npm test && wrangler deploy",
+    "verify": "npm test && wrangler deploy --dry-run"
+  },
+  "devDependencies": {
+    "@fontsource-variable/figtree": "6.0.0",
+    "@fontsource-variable/plus-jakarta-sans": "6.0.0",
+    "jszip": "3.10.2",
+    "pdfjs-dist": "6.5.438",
+    "wrangler": "4.177.0"
+  }
+}
