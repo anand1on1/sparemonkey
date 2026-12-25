@@ -16,12 +16,13 @@ const operations = {
 export function upstream(url) {
   const op = url.searchParams.get("op") || "";
   if (!Object.hasOwn(operations, op)) return null;
-  const dest = new URL("https://sparebucket.in/api/store");
+  const dest = new URL("https://shop.internal/catalogue");
   const schema = operations[op];
   if (op) dest.searchParams.set("op", op);
   for (const [key, val] of url.searchParams) {
     if (url.searchParams.getAll(key).length !== 1) return null;
     if (key === "op") continue;
+    if (key === "state" && /^[A-Za-z &-]{1,65}$/.test(val)) continue;
     if (
       !Object.hasOwn(schema, key) ||
       val.length > schema[key] ||
@@ -57,9 +58,24 @@ function part(row) {
   if (typeof vehicle === "string") clean.vehicle = vehicle;
   if (Array.isArray(models))
     clean.models = models.filter((v) => typeof v === "string").slice(0, 50);
-  for (const key of ["mrp", "discount", "onRequest", "estimate", "moq"]) {
+  for (const key of [
+    "mrp",
+    "discount",
+    "onRequest",
+    "estimate",
+    "moq",
+    "stock",
+    "sale",
+    "off",
+    "ship",
+  ]) {
     if (Number.isFinite(row[key]) && row[key] > 0) clean[key] = row[key];
   }
+  if (typeof row.dispatch === "string") clean.dispatch = row.dispatch;
+  if (Array.isArray(row.links))
+    clean.links = row.links
+      .filter((r) => typeof r?.pn === "string" && typeof r?.b === "string")
+      .map(({ pn, b }) => ({ pn, b }));
   return clean;
 }
 export function sanitize(op, body) {
@@ -71,6 +87,7 @@ export function sanitize(op, body) {
       .filter((p) => typeof p?.b === "string")
       .map(({ b, off, discount, onRequest }) => ({
         b,
+        ...(onRequest === true ? { onRequest: true } : {}),
         ...Object.fromEntries(
           Object.entries({ off, discount, onRequest }).filter(
             ([, n]) => Number.isFinite(n) && n > 0 && n <= 100,
@@ -102,10 +119,12 @@ export default {
     const target = upstream(url);
     if (!target) return reply({}, 400);
     try {
-      const response = await fetch(target, {
-        headers: { Accept: "application/json" },
+      const response = await env.SHOP.fetch(target.toString(), {
+        headers: {
+          Accept: "application/json",
+          "x-state": encodeURIComponent(url.searchParams.get("state") || ""),
+        },
         redirect: "error",
-        signal: AbortSignal.timeout(3200),
       });
       if (
         !response.ok ||

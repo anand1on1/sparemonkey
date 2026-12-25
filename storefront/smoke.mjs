@@ -47,14 +47,20 @@ for (let count = 0; ; count++) {
     await wait(5000);
   }
 }
-try {
-  const r = await check("/api/catalogue?op=brands");
-  const data = await r.json();
-  console.log(
-    r.ok && data.list?.length
-      ? "Public brand catalogue available"
-      : "Using the labelled storefront selection",
-  );
-} catch {
-  console.log("Using the labelled storefront selection");
-}
+const r = await check("/api/catalogue?op=brands");
+assert.equal(r.status, 200);
+const data = await r.json();
+assert.ok(
+  data.list?.length > 0 &&
+    Object.values(data.counts).reduce((a, b) => a + b, 0) > 200000,
+);
+const item = await (
+  await check("/api/catalogue?op=one&id=B~A4001500250")
+).json();
+assert.equal(item.item.pn, "A4001500250");
+for (const key of ["vendor", "cost", "quote", "source", "discountId"])
+  assert.ok(!(key in item.item));
+assert.equal((await check("/api/store?op=state")).status, 404);
+console.log(
+  "Public brand catalogue available. Product read and preview privacy verified.",
+);

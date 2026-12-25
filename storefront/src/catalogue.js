@@ -64,6 +64,10 @@ export async function get(params, signal) {
     Object.entries(params).filter(([, v]) => v != null && v !== ""),
   );
   try {
+    const state = JSON.parse(localStorage.getItem("sb-state") || "{}").region;
+    if (state) query.set("state", state);
+  } catch {}
+  try {
     const r = await fetch("/api/catalogue?" + query, {
       credentials: "omit",
       signal,

@@ -6,7 +6,7 @@ import { sample } from "../src/catalogue.js";
 import { url } from "../src/common.js";
 const read = (path) => readFileSync(path, "utf8");
 const config = JSON.parse(read("wrangler.json"));
-test("Preview is isolated from production, private services and storage", () => {
+test("Only the buyer entrypoint is bound, with no domain or storage bindings", () => {
   assert.equal(config.name, "sparebucket-storefront");
   assert.equal(config.workers_dev, true);
   assert.equal(config.preview_urls, false);
@@ -17,7 +17,11 @@ test("Preview is isolated from production, private services and storage", () => 
     "main",
     "name",
     "preview_urls",
+    "services",
     "workers_dev",
+  ]);
+  assert.deepEqual(config.services, [
+    { binding: "SHOP", service: "sparebucket-finder", entrypoint: "BuyerAPI" },
   ]);
   const html = read("dist/index.html");
   assert.match(html, /noindex,nofollow/);
@@ -75,8 +79,11 @@ test("Forward only anonymous public reads and select safe output fields", async 
     cat: 0,
   };
   t.mock.method(globalThis, "fetch", async (target, opts) => {
-    assert.equal(String(target), "https://sparebucket.in/api/store?q=filter");
-    assert.deepEqual(opts.headers, { Accept: "application/json" });
+    assert.equal(String(target), "https://shop.internal/catalogue?q=filter");
+    assert.deepEqual(opts.headers, {
+      Accept: "application/json",
+      "x-state": "Bihar",
+    });
     assert.equal(opts.redirect, "error");
     return Response.json({
       list: [
@@ -87,9 +94,15 @@ test("Forward only anonymous public reads and select safe output fields", async 
     });
   });
   const res = await worker.fetch(
-    new Request("https://shop.example/api/catalogue?q=filter", {
-      headers: { cookie: "ignored", authorization: "ignored" },
+    new Request("https://shop.example/api/catalogue?q=filter&state=Bihar", {
+      headers: {
+        cookie: "ignored",
+        authorization: "ignored",
+        "x-session": "spoof",
+        "x-state": "Delhi",
+      },
     }),
+    { SHOP: globalThis },
   );
   assert.deepEqual(await res.json(), { list: [product], more: false });
   assert.deepEqual(
@@ -109,6 +122,7 @@ test("An unavailable origin cannot inject HTML into the preview", async (t) => {
   );
   const res = await worker.fetch(
     new Request("https://shop.example/api/catalogue?op=brands"),
+    { SHOP: globalThis },
   );
   assert.equal(res.status, 503);
   assert.deepEqual(await res.json(), {});

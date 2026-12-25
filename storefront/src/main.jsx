@@ -893,8 +893,7 @@ function Delivery({ compact = false, top = false }) {
           post(
             "region",
             { region: e.target.value },
-            "Confirm local offers on the live shop for " +
-              (e.target.value || "all India"),
+            "Showing offers for " + (e.target.value || "all India"),
           )
         }
       >
@@ -1000,7 +999,7 @@ function Brands() {
                 <div className="branddeal">
                   <span>
                     {count
-                      ? fmt(count) + " in full shop"
+                      ? fmt(count) + " parts"
                       : live
                         ? "In stock"
                         : market
@@ -1325,11 +1324,12 @@ function Records({ saved = false }) {
           <Percent size={23} />
           <div className="grow">
             <h3>
-              {rate}% off all {names(params.brand)} parts across India
+              {rate}% off all {names(params.brand)} parts{" "}
+              {db.region ? "in " + db.region : "across India"}
             </h3>
             <small>
-              All-India reference offer. Check local pricing and stock on
-              SpareBucket.
+              Discount applied to the current MRP. Confirm stock before
+              ordering.
             </small>
           </div>
         </div>
@@ -1625,7 +1625,7 @@ function Detail({ initial }) {
           </div>
           <div className="detailLocation">
             <MapPin size={17} />
-            All-India reference prices
+            {db.region || "All India"} · <Delivery compact />
           </div>
           {p.discount ? (
             <div className="costrow">
@@ -1970,9 +1970,9 @@ function Help() {
         card.
       </p>
       <p>
-        Your garage, cart and delivery preference stay in this browser. Any
-        displayed rates are all-India reference rates. Choose your state on the
-        live shop to check local offers, confirm fit and submit your enquiry.
+        Your garage, cart and delivery preference stay in this browser. Select a
+        delivery state to see local brand discounts. The live shop confirms
+        stock and accepts enquiries.
       </p>
       <a className="btn primary" href={LIVE}>
         Open the live shop ↗
@@ -2003,6 +2003,7 @@ function Clear() {
   );
 }
 function Product({ id }) {
+  const { v } = useShop();
   const [data, set] = useS(null);
   useE(() => {
     let active = true;
@@ -2012,7 +2013,7 @@ function Product({ id }) {
     return () => {
       active = false;
     };
-  }, [id]);
+  }, [id, v]);
   if (!data) return <p className="loading">Finding part…</p>;
   if (!data.item)
     return (
@@ -2156,7 +2157,13 @@ function Store() {
     }
     sync();
     window.addEventListener("popstate", sync);
+    return () => window.removeEventListener("popstate", sync);
+  }, []);
+  useE(() => {
+    let active = true;
+    setMarket(null);
     get({ op: "brands" }).then((r) => {
+      if (!active) return;
       setMarket(r.list);
       updateInfo({
         sample: !!r.sample,
@@ -2164,8 +2171,10 @@ function Store() {
         vehicles: r.vehicles.length ? r.vehicles : stats.vehicles,
       });
     });
-    return () => window.removeEventListener("popstate", sync);
-  }, []);
+    return () => {
+      active = false;
+    };
+  }, [db.region]);
   useE(() => {
     if (view !== "home") return;
     let active = true;
@@ -2180,7 +2189,7 @@ function Store() {
     return () => {
       active = false;
     };
-  }, [veh, view]);
+  }, [veh, view, db.region]);
   function post(op, data, feedback) {
     const next = { ...db };
     if (op === "save") {
