@@ -400,6 +400,7 @@ export class Commerce {
             : -1;
     for (const b of new Set([
       ...Object.keys(counts),
+      ...Object.keys(styles).filter((b) => Object.hasOwn(makes, b)),
       ...this.db.brands,
       ...this.db.discounts.map((x) => x.b),
     ])) {

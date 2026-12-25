@@ -352,7 +352,7 @@ export class Exchange {
         priority,
       );
       this.trace("Brand display updated", names(b));
-      return {};
+      return { style: { image, priority, hidden: !!a.hidden } };
     }
     if (op === "vendor" || op === "reset") {
       const m = this.merchant(id);

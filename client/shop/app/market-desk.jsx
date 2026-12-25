@@ -236,6 +236,13 @@ export default function MarketDesk({ media = false }) {
         );
         if (!res.ok) throw Error();
         const result = await res.json();
+        if (media) {
+          const catalogue = await fetch("/shop/api/store?op=brands", {
+            cache: "no-store",
+          });
+          if (!catalogue.ok) throw Error();
+          result.listed = (await catalogue.json()).list.map((x) => x.b);
+        }
         if (on) set(result);
       } catch {
         if (on)
@@ -265,7 +272,15 @@ export default function MarketDesk({ media = false }) {
       if (!res.ok) throw Error(a.error || "Unable to save.");
       show(a.accessKey || "");
       say("Changes saved");
-      reload((x) => x + 1);
+      if (op === "style")
+        set((prev) => ({
+          ...prev,
+          styles: {
+            ...prev.styles,
+            [obj.brand]: { ...a.style, saved: Date.now() },
+          },
+        }));
+      else reload((x) => x + 1);
     } catch (e) {
       fail(e.message);
     } finally {
@@ -281,7 +296,8 @@ export default function MarketDesk({ media = false }) {
         <>
           <p>
             Upload a real logo as JPG, PNG or WebP up to 10 MB. Larger priority
-            numbers appear first. Save each brand separately.
+            numbers appear first. Tick “Show on homepage” to include an
+            enquiry-only brand. Save each brand separately.
           </p>
           <div className="sbActions">
             <input
@@ -368,14 +384,24 @@ export default function MarketDesk({ media = false }) {
       {data &&
         (media ? (
           <>
-            <b>{rows.length} brands</b>
+            <b>
+              {rows.length} brands ·{" "}
+              {
+                rows.filter(([b]) =>
+                  data.styles[b]
+                    ? !data.styles[b].hidden
+                    : data.listed.includes(b),
+                ).length
+              }{" "}
+              shown on homepage
+            </b>
             <div className="sbLogos">
               {rows.map(([b, n]) => (
                 <Logo
-                  key={b + r}
+                  key={b + ":" + (data.styles[b]?.saved || 0)}
                   id={b}
                   title={n}
-                  style={data.styles[b] || {}}
+                  style={data.styles[b] || { hidden: !data.listed.includes(b) }}
                   save={save}
                   busy={busy}
                 />

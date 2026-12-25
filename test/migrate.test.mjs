@@ -252,6 +252,11 @@ test("Vendor sign-in, approval, account isolation, access revocation and brand d
   await action("reset", { id: me.id }, "", true);
   assert.equal((await account(a.sessionId)).me, null);
   await assert.rejects(action("login", { email, key: a.accessKey }));
+  assert.ok(!get({ op: "brands" }).list.some((x) => x.b === "W"));
+  await action("style", { brand: "W", priority: 7, hidden: false }, "", true);
+  assert.equal(get({ op: "brands" }).list[0].b, "W");
+  await action("style", { brand: "W", hidden: true }, "", true);
+  assert.ok(!get({ op: "brands" }).list.some((x) => x.b === "W"));
   await action("style", { brand: "Bosch", hidden: true }, "", true);
   assert.ok(!get({ op: "brands" }).list.some((x) => x.b === "Bosch"));
   assert.ok(get({ op: "brands" }, true).list.some((x) => x.b === "Bosch"));
