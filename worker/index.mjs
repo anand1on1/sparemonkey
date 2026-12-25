@@ -37,7 +37,7 @@ export default {
         const r = answer(shopPage, 200, "text/html");
         r.headers.set(
           "content-security-policy",
-          "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'",
+          "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data: https://sparebucket-storefront.piyushaanand-anand9.workers.dev/sb-store/; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'",
         );
         return r;
       }

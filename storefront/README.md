@@ -1,19 +1,19 @@
-# SpareBucket storefront preview
+# SpareBucket storefront
 
-This folder builds the public buyer preview. The live shop receives all real orders and enquiries. This Worker has no domain bindings, database or staff routes.
+The same Worker serves a public, read-only preview on workers.dev and the shop when attached to the custom domain. GitHub Actions updates the Worker. The workflow does not attach domains or edit DNS.
 
-## Updating the preview
+## Release
 
-1. Edit the buyer interface in [src/main.jsx](src/main.jsx), [src/look.css](src/look.css), [src/workshop.jsx](src/workshop.jsx) or [src/journal.jsx](src/journal.jsx). Public category photos live in [public/sb-store](public/sb-store). Keep [credits.json](src/credits.json) in sync.
-2. From this folder on Node 24, run `npm ci --ignore-scripts`, then `npm run verify`. Use `npm run dev` to try the result locally.
-3. Merge into `main`. [Storefront preview](https://github.com/anand1on1/sparemonkey/actions/workflows/storefront.yml) builds, tests, deploys and verifies the preview. The last job summary contains the verified URL. Pull requests only run checks.
-4. Revert a storefront change on `main` to publish the earlier UI. A manual run from `main` rebuilds the current preview.
+1. Use Node 24. From this directory run `npm ci --ignore-scripts` and `npm run verify`. Run the root checks too when changing shared code under `client/shop`.
+2. Merge the reviewed change to `main`. Check [Storefront preview](https://github.com/anand1on1/sparemonkey/actions/workflows/storefront.yml) for the published revision, product link, real catalogue results and preview access checks.
+3. Verify a part number, a regional brand offer and a direct part link. Check the latest shop activity against the source before switching domains. Save the old DNS settings and keep the original host available for rollback.
+4. The Cloudflare zone must be active for the shop domain. Attach only the shop apex and www to the storefront Worker. Keep other hostnames and domains separate. Check HTTPS, www redirection, admin sign-in, pricing, enquiry tracking, robots.txt and sitemap.xml.
+5. To undo a code change, revert that revision in Git. To undo a domain switch, detach the two custom domains and restore their old records. Reconcile any requests taken by either shop before resuming writes.
 
-## Scope
+## Boundaries
 
-- Search, suggestions and part details use anonymous, read-only public catalogue requests. [server.mjs](server.mjs) limits the query and selects public product fields. No login, user session, supplier rates, uploads or database are needed. If that service is unavailable, the frontend shows a small set of featured examples and a link to the live shop.
-- Product photos illustrate a category. Brand counts may use the last public totals. Any displayed offers are all-India estimates. The state selector saves a local preference. Check the applicable state price on the live shop.
-- Saved parts, garage preferences, comparison, recent searches and cart belong to this browser. Enquiries and orders require confirmation on the live shop. A preview cart does not transfer automatically.
-- Job card rates and drafts are temporary. The buyer chooses whether to print or open a WhatsApp draft. Blog and news stories are public bilingual content bundled from [stories.json](src/stories.json).
-- Keep the preview out of search results. Publish only cleared public content here. Never add customer exports, source price sheets, staff data, configuration secrets or database files.
-- A production launch needs a separate plan for the catalogue, regional offers, buyer sessions, order handling, SEO, redirects, DNS and rollback. This workflow only publishes to the preview Worker.
+- The named BuyerAPI service exposes public catalogue reads, plus buyer-specific operations on the shop domain. Only the protected finder exposes shop management. The public Worker has no database binding.
+- Preview selections live in the browser. The preview is excluded from search indexing. Enquiries and orders are handed off to the live shop.
+- On the shop domain the Worker uses a secure visitor cookie for the cart, garage, delivery state and enquiry history. Staff sign in via Cloudflare Access. Payments, fulfilment and direct vendor contact are handled separately.
+- Production product pages have canonical URLs and structured metadata. Sitemaps use public part IDs. Supplier documents, customer data, backups and secrets must stay out of Git.
+- Category photos are representative. Job cards remain local to the browser until the buyer chooses to share or print them. Blog and news content is in [stories.json](src/stories.json).

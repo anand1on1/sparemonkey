@@ -117,8 +117,13 @@ function ImagePart({ item: p }) {
     <Package size={60} color="#95a0aa" strokeWidth={1.2} />
   ) : (
     <img
-      src={"https://sparebucket.in/sb-store/part-" + i + ".webp"}
+      src={
+        "https://sparebucket-storefront.piyushaanand-anand9.workers.dev/sb-store/part-" +
+        i +
+        ".webp"
+      }
       loading="lazy"
+      referrerPolicy="no-referrer"
       alt={"Representative photo · " + cats[p.cat]}
     />
   );
@@ -1673,6 +1678,9 @@ function Desk() {
             ← Parts finder
           </a>
           <b>SpareBucket · Private shop</b>
+          <a className="link" href="/cdn-cgi/access/logout">
+            Sign out
+          </a>
           <a className="link" href="/migration">
             Snapshots
           </a>

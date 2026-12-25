@@ -26,7 +26,13 @@ To invite trusted staff, allow their exact emails in the Access policy and add t
 - Before a large update, use **My catalogue → Private backup**. A backup contains sensitive data. Store it privately. **Restore previous version** switches back one save. Refresh other open devices to see updates.
 - If a save conflicts, keep a private backup of pending edits and reload the latest version before reapplying changes. The whole encoded snapshot must fit in **12 MiB**. Measure growth before adding more catalogues. Larger datasets will require partitioned storage and search.
 - GitHub Actions runs verification on pushes to main and on pull requests. Only a verified main revision from this repository can enter the deployment job. Pull requests skip deployment. Keep the workflow under review because changes merged to main can use the deployment credentials and deployed code can access the catalogue.
-- The Worker uses one SQLite-backed Durable Object. Keep its binding, class name and migrations intact across deployments. Rolling back code and restoring catalogue data are separate operations. This release leaves the public shop, checkout and GoDaddy database unchanged.
+- The Worker uses separate SQLite-backed Durable Objects for supplier data and shop data. Keep its binding, class name and migrations intact across deployments. Rolling back code and restoring catalogue data are separate operations. The public storefront reads through the named BuyerAPI binding. Its release instructions are in [storefront/README.md](storefront/README.md).
+
+## Shop administration
+
+Open **My catalogue → Shop admin** in the protected finder. The `/shop` page requires the administrator identity. Changes to the private finder and the shop catalogue are separate. Use the shop import centre to edit buyer-facing product information. Check visibility and state eligibility in the storefront preview.
+
+The admin-only `/migration` page stages and verifies snapshots. The shop starts from its verified base and one verified store snapshot. Staging another snapshot later does not merge or replace active records. Before changing the public domain, reconcile any activity since export. Do not publish database files, supplier terms, shopper information or Access credentials.
 
 ## Development
 

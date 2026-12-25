@@ -236,6 +236,9 @@ function settings() {
       "</p></div>" +
       (admin
         ? '<div class="actions">' +
+          '<a class="btn primary" href="/shop">' +
+          t("Shop admin", "दुकान प्रबंधन") +
+          "</a>" +
           btn(t("Private backup", "बैकअप"), "backup", "", "btn", "out") +
           btn(t("Import a snapshot", "बैकअप खोलें"), "pickBackup") +
           (revision > 1 && !dirty
