@@ -129,3 +129,49 @@ test("Search indexing and product metadata apply only to the public shop", async
   );
   assert.equal(www.headers.get("location"), domain + "/part/X~1?q=1");
 });
+
+test("Vendor accounts stay separate from buyer cookies and cannot moderate listings", async () => {
+  const key = "c".repeat(48);
+  let seen;
+  const env = {
+    SHOP: {
+      async fetch(url, opts) {
+        seen = { url, opts };
+        return Response.json({ sessionId: key, ok: true });
+      },
+    },
+  };
+  const send = (op, origin = domain) =>
+    worker.fetch(
+      req("/api/market", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin,
+          "x-store": "1",
+          cookie: "__Host-sb_visitor=" + "a".repeat(64),
+          "x-session": "forged",
+        },
+        body: JSON.stringify({ op, data: {}, admin: true }),
+      }),
+      env,
+    );
+  assert.equal(
+    (await send("register", "https://elsewhere.invalid")).status,
+    403,
+  );
+  for (const op of ["review", "vendor", "policy", "style", "reset"])
+    assert.equal((await send(op)).status, 403);
+  assert.equal(seen, undefined);
+  const res = await send("login");
+  assert.equal(res.status, 200);
+  assert.match(
+    res.headers.get("set-cookie"),
+    /^__Host-sb_vendor=[a-f0-9]{48}; .*Secure; HttpOnly; SameSite=Strict/,
+  );
+  assert.equal((await res.json()).sessionId, undefined);
+  assert.equal(seen.opts.headers["x-session"], undefined);
+  assert.equal(JSON.parse(seen.opts.body).admin, undefined);
+  assert.equal(seen.url, "https://shop.internal/market");
+  assert.match(res.headers.get("cache-control"), /no-store/);
+});

@@ -87,7 +87,10 @@ export function sanitize(op, body) {
   if (op === "brands") {
     const list = body.list
       .filter((p) => typeof p?.b === "string")
-      .map(({ b, off, discount, onRequest }) => ({
+      .map(({ b, off, discount, onRequest, image }) => ({
+        ...(typeof image === "string" && /^[a-f0-9-]{36}$/.test(image)
+          ? { image }
+          : {}),
         b,
         ...(onRequest === true ? { onRequest: true } : {}),
         ...Object.fromEntries(

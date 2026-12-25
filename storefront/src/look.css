@@ -1,5 +1,6 @@
 @import "./shop.css";
 @import "./journal.css";
+@import "./market.css";
 @font-face {
   font-family: Inter;
   src: url("/figtree.woff2") format("woff2");

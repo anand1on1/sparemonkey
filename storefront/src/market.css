@@ -1,0 +1,521 @@
+.sbVendorNav {
+  background: #192840;
+  color: white;
+  font-size: 13px;
+}
+.sbVendorNav .wrap,
+.sbVendorNav a,
+.sbKicker,
+.exchangeInfo span,
+.exchangeLinks a,
+.exchangeTitle,
+.sellerLine,
+.sellerStep,
+.marketTabs,
+.exchangeFilters,
+.sellerCols {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.sbVendorNav .wrap {
+  min-height: 36px;
+  gap: 26px;
+  justify-content: flex-end;
+}
+.sbVendorNav span {
+  margin-right: auto;
+  color: #cad9f1;
+}
+.sbVendorNav a {
+  color: inherit;
+  gap: 4px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.sbVendorNav a:hover {
+  text-decoration: underline;
+}
+.nav .fly.brands {
+  max-height: 60vh;
+  overflow: auto;
+}
+.front .brandSection .brandgrid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+.front .brandSection .brandgrid button.brandtile {
+  aspect-ratio: 1;
+  width: 100%;
+  min-width: 0;
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  position: relative;
+  border-radius: 18px;
+  background: white;
+  border: 1px solid #dfe4ef;
+  box-shadow: 0 3px 9px #17244b05;
+  padding: 10px;
+  container-type: inline-size;
+  transition:
+    box-shadow 0.2s,
+    border-color 0.2s;
+}
+.front .brandSection .brandgrid button.brandtile:hover {
+  border-color: #a5a4ef;
+  box-shadow: 0 7px 21px #29277515;
+}
+.front .brandSection .brandtile .wordmark {
+  max-width: 100%;
+  font-size: min(22px, 14cqi);
+  letter-spacing: -0.04em;
+  white-space: normal;
+  line-height: 1.14;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.front .brandSection .brandtile .mark-B,
+.front .brandSection .brandtile .mark-custom {
+  font-size: min(18px, 11.5cqi);
+}
+.front .brandSection .brandtile .branddeal {
+  position: absolute;
+  bottom: 11%;
+  margin: 0;
+  display: block;
+  line-height: 1.2;
+}
+.front .brandSection .branddeal span {
+  font-size: clamp(10px, 8.4cqi, 13px);
+  color: #677389;
+  font-weight: 500;
+}
+.front .brandSection .brandtile .brandBadge {
+  position: absolute;
+  top: 6%;
+  right: 6%;
+  left: auto;
+  transform: none;
+  font-size: 11px;
+  padding: 4px 8px;
+}
+.front .brandSection .brandtile .brandBadge b {
+  font-size: 12px;
+}
+.brandSection .branddeal small.askRate {
+  display: none;
+}
+.logoMark {
+  width: 86%;
+  max-width: 176px;
+  height: 40%;
+  max-height: 72px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.logoMark img {
+  object-fit: contain;
+  width: 100%;
+  height: 100%;
+  max-height: 72px;
+}
+.sbKicker {
+  color: #5149ca;
+  font-weight: 750;
+  font-size: 13px;
+  gap: 7px;
+  margin-bottom: 10px;
+}
+.exchangeTitle {
+  justify-content: space-between;
+  align-items: flex-end;
+}
+.exchangeTitle h2,
+.exchangeTitle h1,
+.exchangeRow h3 {
+  margin: 0;
+  letter-spacing: -0.035em;
+}
+.exchangeLinks,
+.exchangeGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin: 24px 0;
+}
+.exchangeLinks a {
+  background: #f3f4fc;
+  border: 1px solid #e6e8f7;
+  color: #213052;
+  padding: 24px 16px;
+  border-radius: 15px;
+  text-decoration: none;
+  font-weight: 650;
+}
+.exchangeLinks a:nth-child(2) {
+  background: #ecf9f6;
+  border-color: #d6f0ea;
+  color: #135c59;
+}
+.exchangeLinks a svg:last-child {
+  margin-left: auto;
+  opacity: 0.62;
+}
+.exchangeLinks a:hover,
+.exchangeCard:hover {
+  border-color: #8581e6;
+}
+.exchangeRow {
+  margin: 32px 0;
+}
+.exchangeSlider {
+  margin-top: 16px;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: clamp(220px, 23%, 300px);
+  gap: 16px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  padding-bottom: 14px;
+}
+.exchangeCard,
+.sellerBox,
+.sellerLine,
+.marketEmpty {
+  background: white;
+  border: 1px solid #dce2ef;
+  border-radius: 18px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.exchangeCard {
+  scroll-snap-align: start;
+  overflow: hidden;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  color: inherit;
+}
+.exchangeShot {
+  width: 100%;
+  aspect-ratio: 1.4;
+  position: relative;
+  background: #f8f9fc;
+  display: grid;
+  place-items: center;
+}
+.exchangeShot img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.exchangeShot span {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  font-size: 12px;
+  padding: 5px 10px;
+  border-radius: 40px;
+  background: white;
+}
+.exchangeInfo {
+  display: grid;
+  gap: 8px;
+  padding: 18px;
+}
+.exchangeInfo strong {
+  font-size: 18px;
+}
+.exchangeInfo small,
+.exchangeInfo span,
+.sellerWrap small,
+.sbLot small {
+  font-size: 13px;
+  font-weight: 500;
+  color: #5e6b84;
+}
+.marketTabs,
+.exchangeFilters,
+.sellerLine {
+  flex-wrap: wrap;
+  margin: 20px 0;
+}
+.exchangeFilters > * {
+  min-width: 0;
+  flex: 1 1 160px;
+}
+.marketTabs {
+  gap: 6px;
+}
+.marketTabs button {
+  font-size: 14px;
+  padding: 10px 16px;
+  border-radius: 24px;
+  color: #33415e;
+  background: #f1f3f8;
+  font-weight: 650;
+  border: 0;
+}
+.marketTabs button[aria-pressed="true"] {
+  color: white;
+  background: #273857;
+}
+.marketEmpty {
+  padding: 48px 20px;
+  text-align: center;
+  background: #f9faff;
+}
+.sbLot > img,
+.sellerUpload img,
+.sellerLine img {
+  width: 100%;
+  max-height: 274px;
+  border-radius: 12px;
+  object-fit: contain;
+  background: #f5f6fb;
+}
+.sellerLine img {
+  height: 82px;
+  width: 86px;
+}
+.sbMarket {
+  margin: 30px auto 70px;
+}
+.sellerWrap {
+  max-width: 1080px;
+}
+.sellerAccess {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7%;
+  padding-top: 26px;
+}
+.sellerAccess > section {
+  padding-top: 32px;
+}
+.sellerAccess h1 {
+  font-family: var(--head);
+  font-size: clamp(34px, 4vw, 56px);
+  line-height: 1.1;
+  letter-spacing: -0.055em;
+  margin: 20px 0;
+}
+.sellerAccess p,
+.sbLot p {
+  line-height: 1.65;
+  color: #52617d;
+  overflow-wrap: anywhere;
+}
+.sellerStep {
+  align-items: flex-start;
+  margin: 26px 0;
+  gap: 18px;
+}
+.sellerStep svg {
+  color: #5149ca;
+  flex: none;
+}
+.sellerStep small,
+.sellerLine small {
+  display: block;
+  margin-top: 5px;
+  line-height: 1.5;
+}
+.sellerBox {
+  padding: clamp(17px, 3vw, 34px);
+}
+.sellerBox .marketTabs {
+  margin-top: 0;
+}
+.sellerCols {
+  align-items: start;
+  flex-wrap: wrap;
+}
+.sellerCols > * {
+  flex: 1 1 140px;
+}
+.sbLabel {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.sbLabel :is(input, select, textarea),
+.exchangeFilters :is(input, select) {
+  font: inherit;
+  font-weight: 400;
+  width: 100%;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #ced5e3;
+  border-radius: 10px;
+  background: white;
+  color: #1d304b;
+}
+.sellerUpload {
+  padding: 22px;
+  display: grid;
+  gap: 9px;
+  justify-items: center;
+  border-radius: 15px;
+  background: #f7f9fd;
+  border: 1px dashed #a3afcf;
+  text-align: center;
+  cursor: pointer;
+}
+.sellerUpload input {
+  max-width: 100%;
+  width: 215px;
+}
+.sellerLine {
+  padding: 18px;
+}
+.sellerError,
+.keyCode {
+  padding: 18px;
+  background: #fff4eb;
+  color: #84400c;
+  border-radius: 12px;
+  margin: 14px 0;
+  overflow-wrap: anywhere;
+}
+.keyCode code {
+  display: block;
+  margin: 10px 0;
+  user-select: all;
+  font-size: 16px;
+}
+@media (max-width: 1170px) {
+  .front .brandSection .brandgrid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .exchangeLinks,
+  .exchangeGrid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 920px) {
+  .front .brandSection .brandgrid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .sellerAccess {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .sellerAccess > section {
+    padding-top: 0;
+  }
+  .sellerStep {
+    margin: 14px 0;
+  }
+}
+@media (max-width: 640px) {
+  .sbVendorNav span {
+    display: none;
+  }
+  .sbVendorNav .wrap {
+    justify-content: space-between;
+  }
+  .front .brandSection .brandgrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .exchangeTitle {
+    align-items: start;
+    flex-wrap: wrap;
+  }
+  .exchangeLinks {
+    gap: 10px;
+  }
+  .exchangeLinks a {
+    flex-direction: column;
+    align-items: start;
+    position: relative;
+    padding: 19px 12px;
+    font-size: 14px;
+  }
+  .exchangeLinks svg:last-child {
+    position: absolute;
+    right: 12px;
+    top: 18px;
+  }
+  .exchangeGrid {
+    grid-template-columns: 1fr;
+  }
+  .marketTabs button {
+    padding: 10px 12px;
+    font-size: 13px;
+  }
+  .sellerBox {
+    padding: 15px;
+  }
+  .sellerLine .grow {
+    min-width: 145px;
+  }
+  .sbMarket h1,
+  .sbExchange h2 {
+    font-size: 28px;
+  }
+}
+
+.exchangeSearch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  position: relative;
+}
+.exchangeFilters .exchangeSearch {
+  flex-grow: 3;
+}
+.exchangeSearch svg {
+  position: absolute;
+  left: 14px;
+  color: #65738a;
+}
+.exchangeFilters .exchangeSearch input {
+  padding-left: 43px;
+}
+.sellerAccess h1 {
+  letter-spacing: -0.043em;
+}
+.front .brandSection .branddeal span {
+  font-size: clamp(11px, 8.6cqi, 13px);
+}
+@media (min-width: 921px) and (max-width: 1170px) {
+  .front .brandSection .brandgrid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .sellerAccess h1 {
+    font-size: 35px;
+  }
+  .exchangeFilters .exchangeSearch {
+    flex-basis: 100%;
+  }
+  .sbMarket .sellerStep small {
+    font-size: 14px;
+  }
+  .sellerAccess .sellerBox {
+    min-width: 0;
+  }
+  .sellerAccess {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sellerBox .marketTabs button {
+    flex-grow: 1;
+  }
+}

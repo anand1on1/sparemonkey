@@ -21,6 +21,80 @@ async function hash(value) {
   );
 }
 
+async function market(request, env, u) {
+  const method = request.method;
+  if (method !== "GET" && method !== "POST") return privateReply({}, 405);
+  if (
+    method === "POST" &&
+    (request.headers.get("origin") !== domain ||
+      request.headers.get("x-store") !== "1" ||
+      request.headers.get("content-type") !== "application/json" ||
+      u.search)
+  )
+    return privateReply({}, 403);
+  const token = /(?:^|;\s*)__Host-sb_vendor=([a-f0-9]{48})(?:;|$)/.exec(
+    request.headers.get("cookie") || "",
+  )?.[1];
+  const headers = {
+    "x-client": await hash(
+      request.headers.get("CF-Connecting-IP") || "unknown",
+    ),
+  };
+  if (token) headers["x-session"] = token;
+  let body;
+  if (method === "POST") {
+    if (+request.headers.get("content-length") > 260000 || !request.body)
+      return privateReply({}, 413);
+    const chunks = [],
+      reader = request.body.getReader();
+    let total = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.length;
+      if (total > 260000) {
+        await reader.cancel();
+        return privateReply({}, 413);
+      }
+      chunks.push(value);
+    }
+    try {
+      const p = JSON.parse(await new Blob(chunks).text());
+      if (
+        ![
+          "register",
+          "login",
+          "logout",
+          "renew",
+          "submit",
+          "withdraw",
+          "quote",
+        ].includes(p.op)
+      )
+        return privateReply({}, 403);
+      body = JSON.stringify({ op: p.op, data: p.data });
+    } catch {
+      return privateReply({}, 400);
+    }
+  }
+  const r = await env.SHOP.fetch("https://shop.internal/market" + u.search, {
+    method,
+    headers,
+    body,
+  });
+  if (r.ok && r.headers.get("content-type") === "image/jpeg") return r;
+  const { sessionId, clear, ...data } = await r.json();
+  const res = privateReply(data, r.status);
+  if (r.ok && (sessionId || clear))
+    res.headers.set(
+      "Set-Cookie",
+      "__Host-sb_vendor=" +
+        (sessionId || "") +
+        "; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=" +
+        (clear ? 0 : 1209600),
+    );
+  return res;
+}
 async function personal(request, env, u) {
   const method = request.method;
   const read = method === "GET";
@@ -160,6 +234,7 @@ export async function live(request, env) {
     path = u.pathname;
   if (u.origin !== domain) return privateReply({}, 403);
   try {
+    if (path === "/api/market") return await market(request, env, u);
     if (path === "/api/store") return await personal(request, env, u);
     if (!["GET", "HEAD"].includes(request.method)) return privateReply({}, 405);
     if (/^\/admin\/?$/.test(path))
@@ -176,7 +251,10 @@ export async function live(request, env) {
     const m = /^\/sitemap(?:-([1-9]\d{0,5}))?\.xml$/.exec(path);
     if (m) return await map(env, Number(m[1] || 0));
     const isPart = path.startsWith("/part/");
-    if (!isPart && !/^\/(?:blogs\/?|news\/?|privacy)?$/.test(path)) {
+    if (
+      !isPart &&
+      !/^\/(?:blogs\/?|news\/?|sell\/?|market\/?|privacy)?$/.test(path)
+    ) {
       if (
         !/^\/(?:assets\/|sb-store\/|favicon\.svg$|[\w-]+\.(woff2|txt)$)/.test(
           path,
@@ -249,7 +327,18 @@ export async function live(request, env) {
     ])
       headers.delete(k);
     headers.set("Cache-Control", "no-cache");
-    const noIndex = u.searchParams.has("view") || u.searchParams.has("post");
+    if (path.startsWith("/sell")) {
+      title = "Seller centre | SpareBucket";
+      desc = "Manage your SpareBucket listings.";
+    }
+    if (path.startsWith("/market")) {
+      title = "Used, scrap and surplus spare parts | SpareBucket";
+      desc = "Browse reviewed listings by part and state.";
+    }
+    const noIndex =
+      path.startsWith("/sell") ||
+      u.searchParams.has("view") ||
+      u.searchParams.has("post");
     const head =
       '<meta name="description" content="' +
       escape(desc) +

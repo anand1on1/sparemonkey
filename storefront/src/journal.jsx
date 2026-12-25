@@ -102,7 +102,8 @@ export function PageFoot({ ctx }) {
             <h3>{t("Shop parts", "पार्ट्स खरीदें")}</h3>
             {nav(t("All spare parts", "सभी स्पेयर पार्ट्स"), ctx.all)}
             {nav(t("Used spare parts", "पुराने स्पेयर पार्ट्स"), used)}
-            {nav(t("Vendor stock", "वेंडर स्टॉक"), ctx.stock)}
+            {nav(t("Surplus stock", "अतिरिक्त स्टॉक"), ctx.stock)}
+            {ctx.sell && nav(t("Seller centre", "विक्रेता केंद्र"), ctx.sell)}
             {nav(t("Scrap parts", "स्क्रैप पार्ट्स"), ctx.scrap)}
             {nav(t("Saved parts", "सहेजे गए पार्ट्स"), ctx.saved)}
             {ctx.cart && nav(t("View cart", "कार्ट देखें"), ctx.cart)}

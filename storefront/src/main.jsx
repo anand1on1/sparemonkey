@@ -7,6 +7,7 @@ import React, {
 } from "react";
 import {
   House,
+  ArrowUpRight,
   List,
   Search,
   ChevronDown,
@@ -63,6 +64,7 @@ import {
 } from "./catalogue.js";
 import credits from "./credits.json";
 import { PageFoot, SbReading } from "./journal.jsx";
+import { MarketStrip, Market, Seller, Lot } from "./market.jsx";
 import { Workshop } from "./workshop.jsx";
 const sbRoot = "";
 const ctx = createContext(null);
@@ -241,7 +243,7 @@ function remember(q) {
   } catch {}
 }
 function Header() {
-  const { db, go, open, view, veh, filter, brandMap, market } = useShop();
+  const { db, go, open, view, veh, filter, brandMap, market, info } = useShop();
   const [menu, set] = useS("");
   const ref = useRef();
   useE(() => {
@@ -265,12 +267,25 @@ function Header() {
   };
   const shopBrand = (b) =>
     action(() =>
-      b === "W" && !market?.some((m) => m.b === "W")
-        ? open("cross")
-        : filter({ brand: b, scope: "brand" }),
+      production && market?.some((m) => m.b === b) && !info.counts[b]
+        ? open("brandRequest", { b })
+        : b === "W" && !market?.some((m) => m.b === "W")
+          ? open("cross")
+          : filter({ brand: b, scope: "brand" }),
     );
   return (
     <>
+      <div className="sbVendorNav">
+        <div className="wrap">
+          <span>Truck, bus &amp; tractor parts</span>
+          <a href={(production ? "" : LIVE) + "/market"}>
+            Used &amp; scrap parts
+          </a>
+          <a href={(production ? "" : LIVE) + "/sell"}>
+            Sell parts <ArrowUpRight size={14} />
+          </a>
+        </div>
+      </div>
       <header className="shopheader" ref={ref}>
         <div className="wrap nav">
           <button
@@ -376,6 +391,22 @@ function Header() {
                   <button onClick={() => action(() => filter({}))}>
                     <LayoutGrid />
                     Browse all parts
+                  </button>
+                  <button
+                    onClick={() =>
+                      location.assign((production ? "" : LIVE) + "/market")
+                    }
+                  >
+                    <ShoppingCart />
+                    Seller marketplace
+                  </button>
+                  <button
+                    onClick={() =>
+                      location.assign((production ? "" : LIVE) + "/sell")
+                    }
+                  >
+                    <ArrowUpRight />
+                    Sell parts
                   </button>
                   <button onClick={() => toggle("brands")}>
                     <Boxes />
@@ -915,6 +946,18 @@ function Delivery({ compact = false, top = false }) {
   );
 }
 export function Mark({ b }) {
+  const { market } = useShop();
+  const image = market?.find((x) => x.b === b)?.image;
+  if (image && production)
+    return (
+      <div className="logoMark">
+        <img
+          src={"/api/market?op=photo&id=" + encodeURIComponent(image)}
+          alt={names(b)}
+          loading="lazy"
+        />
+      </div>
+    );
   return (
     <div
       className={"wordmark mark-" + (Object.hasOwn(makes, b) ? b : "custom")}
@@ -957,14 +1000,14 @@ function BrandBadge({ off, exact }) {
   );
 }
 function Brands() {
-  const { filter, db, market, info } = useShop();
+  const { filter, db, market, info, open } = useShop();
   const [all, more] = useS(false),
     [q, query] = useS("");
   const list = market || ["T", "B", "S", "F"].map((b) => ({ b }));
   if (!list.length) return null;
   const matches = list.filter(({ b }) => norm(names(b)).includes(norm(q)));
   return (
-    <section className="block brandSection">
+    <section className="block brandSection" id="brands">
       <div className="between">
         <h2>Shop by brand</h2>
         <div className="where">
@@ -972,13 +1015,13 @@ function Brands() {
           <Delivery compact />
         </div>
       </div>
-      {list.length > 8 && all && (
+      {list.length > 8 && (
         <div className="brandLookup">
           <Search size={18} />
           <input
             type="search"
             aria-label="Find a brand"
-            placeholder="Find a brand"
+            placeholder={"Search " + list.length + " brands"}
             value={q}
             onChange={(e) => query(e.target.value)}
           />
@@ -986,7 +1029,7 @@ function Brands() {
       )}
       <div className="brandgrid">
         {matches
-          .slice(0, all ? undefined : 8)
+          .slice(0, all || q ? undefined : 8)
           .map(({ b, off, live, onRequest, discount }) => {
             const exact = discount > 0 && discount === off;
             const title = off ? (exact ? "" : "Up to ") + off + "% off" : "";
@@ -1001,7 +1044,11 @@ function Brands() {
                   (title || "catalogue") +
                   (onRequest ? " on enquiry" : "")
                 }
-                onClick={() => filter({ brand: b, scope: "brand" })}
+                onClick={() =>
+                  !count && production
+                    ? open("brandRequest", { b })
+                    : filter({ brand: b, scope: "brand" })
+                }
               >
                 <BrandBadge off={off} exact={exact} />
                 <Mark b={b} />
@@ -1022,7 +1069,7 @@ function Brands() {
           })}
       </div>
       {!matches.length && <p>No brands found. Try a different spelling.</p>}
-      {list.length > 8 && (
+      {list.length > 8 && !q && (
         <button
           className="link moreBrands"
           onClick={() => {
@@ -1202,6 +1249,7 @@ function Home({ featured }) {
     <div className="front">
       <Finder />
       <Brands />
+      <MarketStrip />
       <section className="block browseTypes">
         <div className="between">
           <h2>Shop by category</h2>
@@ -1965,7 +2013,13 @@ function Profile({ checkout = false, delivery = false }) {
     </div>
   );
 }
-function Checkout({ lines, mode = "enquiry", fromCart = false }) {
+function Checkout({
+  lines,
+  listing,
+  listingVersion,
+  mode = "enquiry",
+  fromCart = false,
+}) {
   const { db, post, go, busy } = useShop(),
     order = mode === "order";
   return (
@@ -1979,6 +2033,8 @@ function Checkout({ lines, mode = "enquiry", fromCart = false }) {
             {
               ...a,
               region: db.region,
+              listing,
+              listingVersion,
               mode,
               fromCart,
               lines: lines.map((l) => ({
@@ -2358,6 +2414,23 @@ function Privacy() {
         Submitted enquiries and orders stay with the parts desk. Payments,
         supplier coordination and shipping are arranged separately.
       </p>
+      <h2>Seller accounts and enquiries</h2>
+      <p>
+        Seller sign-in uses a separate cookie for up to 14 days. Sign out of the
+        seller centre on shared devices. Clearing a buyer session leaves the
+        seller session intact.
+      </p>
+      <p>
+        The parts desk uses your business and contact details to review an
+        account. Approved listings show your business name, city, state, photo,
+        stock and asking price. Keep personal details out of descriptions and
+        photos.
+      </p>
+      <p>
+        For marketplace enquiries, the seller sees the requested item, quantity,
+        delivery state and request status. Your name, phone number and address
+        stay out of the seller dashboard.
+      </p>
       <a href="/">Return to SpareBucket</a>
     </section>
   );
@@ -2524,7 +2597,53 @@ function state() {
     return defaults;
   }
 }
+function BrandRequest({ b }) {
+  const { open } = useShop();
+  return (
+    <form
+      className="stack"
+      onSubmit={(e) => {
+        const a = form(e);
+        if (!a.pn.trim()) return;
+        open("checkout", {
+          lines: [
+            {
+              pn: (names(b) + " " + a.pn.trim()).slice(0, 80),
+              name: a.pn,
+              b,
+              qty: +a.qty,
+            },
+          ],
+        });
+      }}
+    >
+      <h2>{names(b)}</h2>
+      <p>
+        Send your part number or description to the parts desk for a price and
+        availability check.
+      </p>
+      <Field
+        title="Part number or description"
+        name="pn"
+        required
+        maxLength={Math.max(15, 78 - names(b).length)}
+      />
+      <Field
+        name="qty"
+        title="Quantity"
+        type="number"
+        min="1"
+        max="999"
+        defaultValue="1"
+        required
+      />
+      <button className="btn primary">Review enquiry</button>
+    </form>
+  );
+}
 const dialogs = {
+  lot: ["Listing details", Lot],
+  brandRequest: ["Request a part", BrandRequest],
   compare: ["Compare parts", CompareParts],
   credits: ["Photo credits", PhotoCredits],
   garage: ["My garage", Garage],
@@ -2673,7 +2792,9 @@ function Store() {
       vehicle(page === "search" && p.vehicle ? p.vehicle : saved);
       const path = location.pathname;
       let next = ["search", "saved"].includes(page) ? page : "home";
-      if (production && path === "/privacy") next = "privacy";
+      if (production && /^\/(market|sell)\/?$/.test(path))
+        next = path.split("/")[1];
+      else if (production && path === "/privacy") next = "privacy";
       else if (production && page === "requests") next = "requests";
       else if (path.startsWith("/part/")) {
         next = "part";
@@ -2799,9 +2920,12 @@ function Store() {
     credits: () => open("credits"),
     requests: () => go("requests"),
     bulk: () => open("bulk"),
-    stock: () => open("bulk", { q: "Surplus stock enquiry\n" }),
-    used: () => open("bulk", { q: "Used parts enquiry\n" }),
-    scrap: () => open("bulk", { q: "Scrap parts enquiry\n" }),
+    sell: () => location.assign((production ? "" : LIVE) + "/sell"),
+    stock: () =>
+      location.assign((production ? "" : LIVE) + "/market?kind=Surplus"),
+    used: () => location.assign((production ? "" : LIVE) + "/market?kind=Used"),
+    scrap: () =>
+      location.assign((production ? "" : LIVE) + "/market?kind=Scrap"),
   };
   if (production && !version)
     return (
@@ -2837,6 +2961,8 @@ function Store() {
             The catalogue is temporarily unavailable. Please reload shortly.
           </p>
         )}
+        {view === "sell" && <Seller />}
+        {view === "market" && <Market />}
         {view === "home" && <Home featured={parts} />}
         {view === "search" && <Records />}
         {view === "saved" && <Records saved />}
