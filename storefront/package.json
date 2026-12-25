@@ -1,0 +1,24 @@
+{
+  "name": "sparebucket-storefront",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24.14.0 <25"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "npm run build && wrangler dev --ip 127.0.0.1",
+    "test": "npm run build && node --test tests/*.test.mjs",
+    "verify": "npm test && wrangler deploy --dry-run"
+  },
+  "devDependencies": {
+    "@fontsource-variable/figtree": "6.0.0",
+    "@fontsource-variable/plus-jakarta-sans": "6.0.0",
+    "esbuild": "0.28.0",
+    "lucide-react": "1.31.0",
+    "react": "19.2.6",
+    "react-dom": "19.2.6",
+    "wrangler": "4.177.0"
+  }
+}

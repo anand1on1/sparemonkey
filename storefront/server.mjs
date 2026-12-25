@@ -1,0 +1,122 @@
+// Only anonymous reads of the buyer catalogue. Construct both requests and
+// responses here so shopper cookies and arbitrary origin fields cannot cross.
+const headers = {
+  "Content-Type": "application/json",
+  "Cache-Control": "no-store",
+  "X-Robots-Tag": "noindex, nofollow",
+  "X-Content-Type-Options": "nosniff",
+};
+const reply = (data, status = 200) => Response.json(data, { headers, status });
+const operations = {
+  "": { q: 90, brand: 80, vehicle: 80, cat: 2, page: 5 },
+  one: { id: 150 },
+  items: { ids: 4000 },
+  brands: {},
+};
+export function upstream(url) {
+  const op = url.searchParams.get("op") || "";
+  if (!Object.hasOwn(operations, op)) return null;
+  const dest = new URL("https://sparebucket.in/api/store");
+  const schema = operations[op];
+  if (op) dest.searchParams.set("op", op);
+  for (const [key, val] of url.searchParams) {
+    if (url.searchParams.getAll(key).length !== 1) return null;
+    if (key === "op") continue;
+    if (
+      !Object.hasOwn(schema, key) ||
+      val.length > schema[key] ||
+      /[\x00-\x1f]/.test(val)
+    )
+      return null;
+    if (!val) continue;
+    if (["cat", "page"].includes(key) && !/^\d+$/.test(val)) return null;
+    if (key === "ids" && val.split("|").length > 40) return null;
+    dest.searchParams.set(key, val);
+  }
+  if (
+    (op === "items" && !dest.searchParams.has("ids")) ||
+    (op === "one" && !dest.searchParams.has("id"))
+  )
+    return null;
+  return dest;
+}
+function part(row) {
+  if (
+    !row ||
+    !["id", "pn", "name", "b"].every((key) => typeof row[key] === "string")
+  )
+    return null;
+  const { id, pn, b, cat, vehicle, models } = row;
+  const clean = {
+    id,
+    pn,
+    b,
+    name: row.name.replace(/\s*\(SUPPLIER\b[^)]*\)/gi, ""),
+    cat: Number.isInteger(cat) && cat >= 0 && cat <= 12 ? cat : 11,
+  };
+  if (typeof vehicle === "string") clean.vehicle = vehicle;
+  if (Array.isArray(models))
+    clean.models = models.filter((v) => typeof v === "string").slice(0, 50);
+  for (const key of ["mrp", "discount", "onRequest", "estimate", "moq"]) {
+    if (Number.isFinite(row[key]) && row[key] > 0) clean[key] = row[key];
+  }
+  return clean;
+}
+export function sanitize(op, body) {
+  if (op === "one" && Object.hasOwn(body, "item"))
+    return { item: part(body.item) };
+  if (!Array.isArray(body.list)) throw new Error("Catalogue unavailable");
+  if (op === "brands") {
+    const list = body.list
+      .filter((p) => typeof p?.b === "string")
+      .map(({ b, off, discount, onRequest }) => ({
+        b,
+        ...Object.fromEntries(
+          Object.entries({ off, discount, onRequest }).filter(
+            ([, n]) => Number.isFinite(n) && n > 0 && n <= 100,
+          ),
+        ),
+      }));
+    const counts = Object.fromEntries(
+      list.map(({ b }) => [b, Number(body.counts?.[b]) || 0]),
+    );
+    const vehicles = (body.vehicles || []).filter(
+      (v) =>
+        Array.isArray(v) &&
+        v.length === 2 &&
+        typeof v[0] === "string" &&
+        Number.isInteger(v[1]),
+    );
+    return { list, counts, vehicles };
+  }
+  return {
+    list: body.list.map(part).filter(Boolean),
+    more: body.more === true,
+  };
+}
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.pathname !== "/api/catalogue") return reply({}, 404);
+    if (request.method !== "GET") return reply({}, 405);
+    const target = upstream(url);
+    if (!target) return reply({}, 400);
+    try {
+      const response = await fetch(target, {
+        headers: { Accept: "application/json" },
+        redirect: "error",
+        signal: AbortSignal.timeout(3200),
+      });
+      if (
+        !response.ok ||
+        !response.headers.get("content-type")?.includes("application/json")
+      )
+        return reply({}, 503);
+      return reply(
+        sanitize(target.searchParams.get("op"), await response.json()),
+      );
+    } catch {
+      return reply({}, 503);
+    }
+  },
+};

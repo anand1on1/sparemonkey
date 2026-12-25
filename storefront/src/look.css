@@ -1,0 +1,135 @@
+@import "./shop.css";
+@import "./journal.css";
+@font-face {
+  font-family: Inter;
+  src: url("/figtree.woff2") format("woff2");
+  font-weight: 300 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: Manrope;
+  src: url("/plus-jakarta-sans.woff2") format("woff2");
+  font-weight: 300 800;
+  font-display: swap;
+}
+:root {
+  --orange: #5350cf;
+  --ink: #16223b;
+  --dark: #14243c;
+  --read: Inter, Arial, sans-serif;
+  --head: Manrope, Inter, Arial, sans-serif;
+  --violet: #5042c3;
+  --sub: #54657d;
+  --sbSpace: 64px;
+}
+body {
+  color: var(--ink);
+  line-height: 1.48;
+}
+.preview {
+  background: #ebeffb;
+  color: #314374;
+  font-size: 13px;
+  font-weight: 600;
+}
+.preview .wrap {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 32px;
+}
+.preview button,
+.preview a {
+  color: inherit;
+  font-weight: inherit;
+  font-size: inherit;
+}
+.preview button:before {
+  content: "";
+  display: inline-block;
+  background: #6257db;
+  width: 7px;
+  height: 7px;
+  margin-right: 8px;
+  border-radius: 50%;
+}
+.preview a:hover,
+.preview button:hover {
+  text-decoration: underline;
+}
+.readingLang {
+  display: flex;
+  justify-content: flex-end;
+  margin: 36px 0 6px;
+}
+.sample {
+  padding: 14px 18px;
+  border-radius: 12px;
+  background: #f0f3ff;
+  margin-bottom: 18px;
+}
+.job {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+}
+.job label {
+  font-size: 14px;
+  font-weight: 600;
+}
+.job input,
+.job select,
+.stack textarea {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #bfc7d7;
+  padding: 11px 8px;
+  border-radius: 9px;
+  margin-top: 5px;
+  background: white;
+  color: var(--ink);
+  font: inherit;
+}
+.jobs pre {
+  white-space: pre-wrap;
+  font: inherit;
+  padding: 18px;
+  background: #f7f8fc;
+  border-radius: 14px;
+}
+.sb6Footer {
+  padding-bottom: 40px;
+}
+@media (max-width: 600px) {
+  .preview {
+    font-size: 12px;
+  }
+  .job {
+    gap: 5px;
+  }
+  .sb6Footer {
+    padding-bottom: 96px;
+  }
+}
+@media print {
+  body:has(.jobs) {
+    overflow: visible !important;
+  }
+  #app:has(.jobs) > :not(.shade),
+  .shade *:not(:has(.jobs), .jobs, .jobs pre) {
+    display: none !important;
+  }
+  .shade,
+  .shade *:has(.jobs),
+  .jobs {
+    position: static !important;
+    display: block !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    box-shadow: none !important;
+    background: white !important;
+  }
+}

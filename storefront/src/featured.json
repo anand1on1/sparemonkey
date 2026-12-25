@@ -1,0 +1,74 @@
+[
+  {
+    "id": "T~278609139908",
+    "pn": "278609139908",
+    "name": "AIR FILTER PRIMARY ELEMENT BS1/2/3/4/6",
+    "b": "T",
+    "cat": 0,
+    "vehicle": "2518"
+  },
+  {
+    "id": "T~272535305420",
+    "pn": "272535305420",
+    "name": "Clutch plate",
+    "b": "T",
+    "cat": 2,
+    "vehicle": ""
+  },
+  {
+    "id": "B~A4001500250",
+    "pn": "A4001500250",
+    "name": "Three-phase alternator",
+    "b": "B",
+    "cat": 5,
+    "vehicle": "2528C"
+  },
+  {
+    "id": "T~501316953",
+    "pn": "501316953",
+    "name": "Brake disc",
+    "b": "T",
+    "cat": 1,
+    "vehicle": ""
+  },
+  {
+    "id": "T~275243700107",
+    "pn": "275243700107",
+    "name": "SPRING BRK. ACTUATOR 24/24 BS1/2/3/4",
+    "b": "T",
+    "cat": 1,
+    "vehicle": "2518"
+  },
+  {
+    "id": "T~278609139909",
+    "pn": "278609139909",
+    "name": "AIR FILTER ELEMENT SAFETY BS1/2/3/4/6",
+    "b": "T",
+    "cat": 0,
+    "vehicle": "2518"
+  },
+  {
+    "id": "T~501142100102",
+    "pn": "501142100102",
+    "name": "BRAKE CHAMBER TYPE 27",
+    "b": "T",
+    "cat": 1,
+    "vehicle": "2518"
+  },
+  {
+    "id": "T~252718130145",
+    "pn": "252718130145",
+    "name": "OIL FILTER ELEMENT SPINON BS3/4/6",
+    "b": "T",
+    "cat": 0,
+    "vehicle": "2518"
+  },
+  {
+    "id": "T~257654509909",
+    "pn": "257654509909",
+    "name": "STOP LIGHT SWITCH BS1/2/3/4/6",
+    "b": "T",
+    "cat": 5,
+    "vehicle": "2518"
+  }
+]

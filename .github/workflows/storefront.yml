@@ -1,0 +1,85 @@
+name: Storefront preview
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'storefront/**'
+      - '.github/workflows/storefront.yml'
+  pull_request:
+    paths:
+      - 'storefront/**'
+      - '.github/workflows/storefront.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: storefront
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - run: npm run verify
+
+  deploy:
+    name: Publish storefront preview
+    needs: verify
+    if: github.repository == 'anand1on1/sparemonkey' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: sparebucket-storefront-preview
+      cancel-in-progress: false
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - name: Deploy only the verified main revision
+        id: publish
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$CLOUDFLARE_API_TOKEN" || -z "$CLOUDFLARE_ACCOUNT_ID" ]]; then
+            echo "::error::Missing Cloudflare Actions secrets"
+            exit 1
+          fi
+          current="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          if [[ "$current" != "$GITHUB_SHA" ]]; then
+            echo "::notice::A newer change has reached main. Skipping this deployment."
+            exit 0
+          fi
+          unset GH_TOKEN
+          ./node_modules/.bin/wrangler deploy --name sparebucket-storefront | tee "$RUNNER_TEMP/storefront-deploy.log"
+          url="$(grep -Eo 'https://sparebucket-storefront\.[a-z0-9-]+\.workers\.dev' "$RUNNER_TEMP/storefront-deploy.log" | tail -1)"
+          test -n "$url"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+      - name: Check the public preview
+        if: steps.publish.outputs.url != ''
+        env:
+          PREVIEW_URL: ${{ steps.publish.outputs.url }}
+        run: |
+          node smoke.mjs "$PREVIEW_URL"
+          echo "### [Open the verified storefront preview]($PREVIEW_URL)" >> "$GITHUB_STEP_SUMMARY"

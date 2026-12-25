@@ -2,7 +2,28 @@ name: Private finder checks
 on:
   push:
     branches: [main]
+    paths:
+      - 'client/**'
+      - 'worker/**'
+      - 'tools/**'
+      - 'test/**'
+      - 'vendor/**'
+      - 'package*.json'
+      - 'wrangler.json'
+      - '.node-version'
+      - '.nvmrc'
   pull_request:
+    paths:
+      - 'client/**'
+      - 'worker/**'
+      - 'tools/**'
+      - 'test/**'
+      - 'vendor/**'
+      - 'package*.json'
+      - 'wrangler.json'
+      - '.node-version'
+      - '.nvmrc'
+      - '.github/workflows/checks.yml'
   workflow_dispatch:
 permissions:
   contents: read
