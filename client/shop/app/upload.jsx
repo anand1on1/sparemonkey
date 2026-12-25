@@ -1,28 +1,22 @@
-"use client";
-import React, { useState as state } from "react";
-import { UploadCloud } from "lucide-react";
-import { useShop, Select } from "./store";
+import React, { useState as state, useMemo } from "react";
+import { BookOpen, IndianRupee, GitCompare, UploadCloud } from "lucide-react";
+import { useShop } from "./store";
 import { mapping, read } from "./read";
-import { numberValue } from "../lib/logic";
+import { columns, suggest, plan } from "./import-plan";
 import {
+  names,
   norm,
-  tidy,
-  cats,
-  makes,
   fmt,
   date,
   productTitle,
-  brandCode,
+  money,
+  cats,
 } from "../lib/common";
-export default function Importer() {
-  const { db, post, busy, review } = useShop();
-  const [full, tata] = state(null),
-    [progress, update] = state("");
-  const [vehicle, V] = state("");
-  const [data, set] = state(null),
-    [error, err] = state(""),
-    [brand, B] = state("Tata Motors"),
-    [loading, wait] = state(false);
+function BulkTata() {
+  const { post, busy } = useShop(),
+    [progress, update] = state(""),
+    [full, tata] = state(null),
+    [error, err] = state("");
   const priceFile = async (f) => {
     if (!f) return;
     if (f.size > 55000000) {
@@ -31,7 +25,7 @@ export default function Importer() {
     }
     err("");
     tata(null);
-    set(null);
+
     update("Opening the Tata export…");
     try {
       const worker = new Worker("/sb-store/tata-prices.js");
@@ -57,523 +51,574 @@ export default function Importer() {
       update("");
     }
   };
-  const upload = async (f) => {
-    if (!f) return;
-    if (loading || progress || busy) return;
-    tata(null);
-    wait(true);
-    err("");
-    set(null);
-    V("");
-    try {
-      const { best, lines, catalog } = await read(f, update);
-      if (catalog) {
-        set({ file: f.name, catalog });
-        return;
-      }
-      const pairs = lines[0]
-        .map((v, i) =>
-          i > 0 && /^WABCO(PN|PARTNO|PARTNUMBER)$/.test(norm(v)) ? i : 0,
-        )
-        .filter(Boolean);
-      if (pairs.length) {
-        const refs = new Map(),
-          known = new Set(review.links.map((r) => r.slice(0, 3).join("|")));
-        let missed = 0;
-        for (let i = 1; i < lines.length; i++)
-          for (const col of pairs) {
-            const a = tidy(lines[i][col - 1]),
-              b = tidy(lines[i][col]);
-            if (!a && !b) continue;
-            if (!a || !b) {
-              missed++;
-              continue;
-            }
-            const key = ["WABCO", a, b].join("|");
-            if (known.has(key)) {
-              missed++;
-              continue;
-            }
-            if (refs.has(key)) refs.get(key)[3]++;
-            else
-              refs.set(key, [
-                "WABCO",
-                a,
-                b,
-                1,
-                "Row " + (i + 1) + " · " + f.name,
-              ]);
-          }
-        set({ file: f.name, references: [...refs.values()], missed, pairs });
-        return;
-      }
-      if (lines.length - best - 1 > 10000)
-        throw Error(
-          "Please split your file into batches of 10,000 rows or fewer.",
-        );
-      const headers =
-        best < 0 ? lines[0].map((_, i) => "Column " + (i + 1)) : lines[best];
-      const old = db.imports.find(
-        (i) => JSON.stringify(i.headers) === JSON.stringify(headers),
-      );
-      set({
-        file: f.name,
-        headers,
-        map: old?.mapping || mapping(headers),
-        rows: lines.slice(best + 1),
-        old: !!old,
-      });
-    } catch (e) {
-      err(e.message);
-    } finally {
-      wait(false);
-      update("");
-    }
-  };
-  const rows = [],
-    bad = [],
-    seen = new Set();
-  if (data?.rows)
-    for (const [i, r] of data.rows.entries()) {
-      const val = (k) => tidy(r[data.map.indexOf(k)]),
-        b = val("brand") || brand;
-      const p = {
-        b: brandCode(b),
-        pn: val("pn"),
-        name: val("name"),
-        vehicle: val("model") || tidy(vehicle),
-      };
-      let flag =
-        !p.b ||
-        !p.pn ||
-        (/\.pdf$/i.test(data.file) && (!/\d/.test(p.pn) || p.pn.length > 80)) ||
-        /^[-.]+$/.test(p.pn) ||
-        (!p.name && !val("mrp") && !val("cost")) ||
-        /^\d{16,}$/.test(p.pn);
-      for (const k of ["mrp", "cost"])
-        if (val(k)) {
-          p[k] = numberValue(val(k));
-          if (!(p[k] > 0)) flag = true;
-        }
-      if (val("cat"))
-        p.cat = cats.findIndex((c) => norm(c) === norm(val("cat")));
-      const key = p.b + "~" + p.pn;
-      if (seen.has(key)) flag = true;
-      if (flag) {
-        bad.push(i + 1);
-        continue;
-      }
-      seen.add(key);
-      rows.push(p);
-    }
   return (
-    <div className="stack">
+    <details className="sbPanel">
+      <summary>Large Tata Motors export · up to 350,000 rows</summary>
       <p>
-        Upload a model catalogue to generate product names, or update reference
-        prices and cross-references.
+        Use the original Tata XLSX export up to 55 MB. The newest enabled Tata
+        export replaces the previous full export. Smaller brand lists can be
+        applied separately.
       </p>
-
-      <label
-        className="drop"
-        onDrop={(e) => {
-          e.preventDefault();
-          upload(e.dataTransfer.files[0]);
+      <input
+        type="file"
+        accept=".xlsx"
+        disabled={!!progress || busy}
+        onChange={(e) => {
+          priceFile(e.target.files[0]);
+          e.target.value = "";
         }}
-        onDragOver={(e) => e.preventDefault()}
-      >
-        <UploadCloud />
-        <b>
-          {loading
-            ? progress || "Reading your file…"
-            : "Choose a model PDF, Excel or CSV"}
-        </b>
-        <small>
-          Drop a file here · Text PDFs up to 600 pages · 10,000 products
-        </small>
-        <input
-          type="file"
-          disabled={loading || !!progress || busy}
-          hidden
-          accept=".xlsx,.xls,.csv,.pdf"
-          onChange={(e) => {
-            upload(e.target.files[0]);
-            e.target.value = "";
-          }}
-        />
-      </label>
-      {error && <div className="notice red">{error}</div>}
-      {data?.catalog && (
-        <Catalogue key={data.file} {...data} cancel={() => set(null)} />
-      )}
-      {data?.references && (
+      />
+      {progress && <p role="status">{progress}</p>}
+      {error && <p role="alert">{error}</p>}
+      {full && (
         <>
-          <h3>Tata / WABCO cross-references</h3>
-          <p>
-            {data.pairs.length} column pairs · {data.references.length} new
-            unique links · {data.missed} known or incomplete entries skipped.
-          </p>
-          {data.references.slice(0, 6).map((r) => (
-            <small key={r[1] + "|" + r[2]}>
-              Tata {r[1]} / WABCO {r[2]}
+          <strong>
+            {fmt(full.count)} prices · {fmt(full.total - full.count)} excluded ·{" "}
+            {fmt(full.duplicateCount)} repeated codes
+          </strong>
+          {full.sample.map(([p, m, c]) => (
+            <small key={p}>
+              {p} · MRP {money(m / 100)} · Purchase {money(c / 100)}
             </small>
           ))}
           <button
-            className="btn primary"
-            disabled={busy || !data.references.length}
+            className="btn dark"
+            disabled={busy}
             onClick={async () => {
               if (
                 await post(
-                  "references",
-                  { file: data.file, rows: data.references },
-                  "References queued for review",
-                )
-              )
-                set(null);
-            }}
-          >
-            Send new links to review
-          </button>
-        </>
-      )}
-      {data?.rows && (
-        <>
-          <b>
-            {data.file} · {fmt(data.rows.length)} rows
-          </b>
-          <label className="field">
-            Default brand
-            <input
-              list="brands"
-              value={brand}
-              onChange={(e) => B(e.target.value)}
-            />
-          </label>
-          <datalist id="brands">
-            {Object.values(makes).map((m) => (
-              <option key={m}>{m}</option>
-            ))}
-          </datalist>
-          <label className="field">
-            Default model for product names (optional)
-            <input
-              value={vehicle}
-              placeholder="e.g. 2528C"
-              onChange={(e) => V(e.target.value)}
-            />
-          </label>
-          <h3>{data.old ? "Saved mapping" : "Review mapping"}</h3>
-          {data.headers.map((h, i) => (
-            <div key={i} className="between">
-              <div className="grow">
-                {h || "Column " + (i + 1)}
-                <small>{String(data.rows[0]?.[i] || "").slice(0, 50)}</small>
-              </div>
-              <Select
-                value={data.map[i] || ""}
-                onChange={(e) => {
-                  let map = data.map.map((v) =>
-                    v === e.target.value ? "" : v,
-                  );
-                  map[i] = e.target.value;
-                  set({ ...data, map });
-                }}
-              >
-                {Object.entries({
-                  "": "Ignore",
-                  pn: "Part number",
-                  name: "Description",
-                  brand: "Brand",
-                  mrp: "MRP",
-                  cost: "Dealer cost",
-                  model: "Vehicle",
-                  cat: "Category",
-                }).map(([k, t]) => (
-                  <option key={k} value={k}>
-                    {t}
-                  </option>
-                ))}
-              </Select>
-            </div>
-          ))}
-          <div className="notice">
-            {fmt(rows.length)} mapped · {fmt(bad.length)} skipped for missing,
-            repeated or invalid values. Price-only rows need a matching part.
-            Confirm columns carefully for PDFs.
-          </div>
-          {rows.slice(0, 5).map((p) => (
-            <small key={p.pn}>
-              {p.b} · {p.pn} · {p.name ? productTitle(p) : "Price revision"} ·
-              MRP {p.mrp || "—"}
-            </small>
-          ))}
-          <button
-            disabled={busy || !rows.length}
-            className="btn primary"
-            onClick={async () => {
-              if (
-                await post(
-                  "upload",
+                  "pricefile",
                   {
-                    file: data.file,
-                    rows,
-                    headers: data.headers,
-                    mapping: data.map,
+                    prices: full.prices,
+                    count: full.count,
+                    total: full.total,
+                    file: full.file,
                   },
-                  "Batch applied",
+                  "Tata prices applied",
                 )
               )
-                set(null);
+                tata(null);
             }}
           >
-            Apply to store catalogue
+            Apply reference prices
           </button>
         </>
       )}
-      {!data && !loading && (
-        <>
-          {" "}
-          <div className="pricefile stack">
-            <div className="between wrapline">
-              <div>
-                <h3>Full Tata price revision</h3>
-                <small>
-                  Standard 10-column XLSX export · up to 3,50,000 rows
-                </small>
-              </div>
-              <label className="btn dark">
-                Choose Tata file
-                <input
-                  hidden
-                  type="file"
-                  accept=".xlsx"
-                  disabled={!!progress || busy}
-                  onChange={(e) => {
-                    priceFile(e.target.files[0]);
-                    e.target.value = "";
-                  }}
-                />
-              </label>
-            </div>
-            {progress && !loading && <p role="status">{progress}</p>}
-            {full && (
-              <>
-                <b>
-                  {full.file} · {fmt(full.total)} rows
-                </b>
-                <div className="notice">
-                  {fmt(full.count)} eligible prices ·{" "}
-                  {fmt(full.total - full.count)} excluded ·{" "}
-                  {full.duplicateCount} repeated codes. Check the sample against
-                  your source.
-                </div>
-                {full.sample.map(([pn, m, c]) => (
-                  <small key={pn}>
-                    {pn} · MRP ₹{fmt(m / 100)} · Purchase ₹{fmt(c / 100)}
-                  </small>
-                ))}
-                <p>
-                  Update exact Tata matches only. The newest enabled revision
-                  replaces the previous one. Unmatched records retain base
-                  prices. Manual edits and mapped imports take priority. Changed
-                  offers need fresh stock confirmation.
-                </p>
-                <button
-                  className="btn primary"
-                  disabled={busy}
-                  onClick={async () => {
-                    if (
-                      await post(
-                        "pricefile",
-                        {
-                          prices: full.prices,
-                          count: full.count,
-                          total: full.total,
-                          file: full.file,
-                        },
-                        "Tata revision applied",
-                      )
-                    )
-                      tata(null);
-                  }}
-                >
-                  Apply reference prices
-                </button>
-              </>
-            )}
-          </div>
-        </>
-      )}
-      <h3>Import history</h3>
-      {db.imports.length === 0 ? (
-        <small>
-          New uploads will appear here. The original catalogue is preserved.
-        </small>
-      ) : (
-        db.imports.map((i) => (
-          <div key={i.id} className="record between">
-            <div>
-              <b>{i.file}</b>
-              <small>
-                {date(i.time)} · {fmt(i.count)}{" "}
-                {i.prices ? "price rows" : "applied"} · {fmt(i.skipped)} skipped
-                ·{" "}
-                {i.enabled
-                  ? i.prices &&
-                    db.imports.find((v) => v.enabled && v.prices)?.id !== i.id
-                    ? "Superseded"
-                    : "Active"
-                  : "Reverted"}
-              </small>
-            </div>
-            <button
-              className="btn outline"
-              onClick={() => post("toggle", { id: i.id }, "Catalogue updated")}
-            >
-              {i.enabled ? "Undo" : "Restore"}
-            </button>
-          </div>
-        ))
-      )}
+    </details>
+  );
+}
+const modes = {
+  models: [
+    "Model catalogue",
+    "Build vehicle fitment and part pages",
+    BookOpen,
+    "Vehicle brand,Model,Part number,Description,Assembly",
+  ],
+  prices: [
+    "Brand price list",
+    "Update OEM and aftermarket rates",
+    IndianRupee,
+    "Brand,Part number,MRP,Purchase cost,Description",
+  ],
+  refs: [
+    "Cross-references",
+    "Link originals to supplier numbers",
+    GitCompare,
+    "Original brand,Original number,Alternate brand,Alternate number",
+  ],
+};
+function Preview({ kind, rows }) {
+  const labels = {
+    models: ["Part number", "Generated product title", "Category", "Models"],
+    prices: ["Brand", "Part number", "MRP", "Private cost", "Description"],
+    refs: [
+      "Original brand",
+      "Original number",
+      "Alternate",
+      "Alternate number",
+      "Occurrences",
+    ],
+  }[kind];
+  return (
+    <div className="sbPreview">
+      <table>
+        <thead>
+          <tr>
+            {labels.map((l) => (
+              <th key={l}>{l}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.slice(0, 50).map((r, i) => (
+            <tr key={i}>
+              {(kind === "models"
+                ? [r.pn, productTitle(r), cats[r.cat], r.models.join(", ")]
+                : kind === "prices"
+                  ? [
+                      names(r.b),
+                      r.pn,
+                      money(r.mrp),
+                      r.cost ? money(r.cost) : "Keep current",
+                      r.name,
+                    ]
+                  : [names(r[5]), r[1], r[0], r[2], r[3]]
+              ).map((v, j) => (
+                <td key={j}>{v}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
-
-function Catalogue({ file, catalog, cancel }) {
-  const { post, busy } = useShop();
-  const [make, setMake] = state(catalog.brand),
-    [model, setModel] = state(catalog.model),
-    [query, search] = state(""),
-    [page, go] = state(0);
-  const b = brandCode(make),
-    vehicle = tidy(model);
-  const rows = catalog.products.map((p) => ({ ...p, b, vehicle }));
-  const matches = rows.filter(
-    (p) =>
-      !query ||
-      norm(
-        p.pn + " " + p.name + " " + p.evidence[0][1] + " " + productTitle(p),
-      ).includes(norm(query)) ||
-      norm(productTitle(p)).includes(norm(query)),
+function Flow({ kind }) {
+  const { post, busy, brandMap, go, db } = useShop();
+  const providers = Object.values(brandMap);
+  const [data, set] = state(null),
+    [file, F] = state(null),
+    [error, fail] = state(""),
+    [progress, say] = state(""),
+    [result, done] = state(null);
+  const [head, H] = state(0),
+    [brand, B] = state(""),
+    [model, M] = state(""),
+    [map, fields] = state({}),
+    [alt, A] = state(""),
+    [extras, more] = state([]);
+  const [create, C] = state(false),
+    [effective, E] = state(""),
+    [confirmed, check] = state(false);
+  const titles = (raw, h) =>
+    h < 0
+      ? Array.from(
+          { length: Math.max(...raw.lines.slice(0, 40).map((r) => r.length)) },
+          (_, i) => "Column " + (i + 1),
+        )
+      : raw.lines[h].map((s, i) => s || "Column " + (i + 1));
+  const headers = data ? titles(data, head) : [];
+  function apply(raw, h, f) {
+    const names = titles(raw, h),
+      keys = mapping(names),
+      guess = suggest(kind, names, keys, providers);
+    const prior = db.imports.find(
+      (x) =>
+        x.layout === kind &&
+        JSON.stringify(names) === JSON.stringify(x.headers),
+    );
+    const fromName = [...providers, "Ashok Leyland", "Tata"]
+      .sort((a, b) => b.length - a.length)
+      .find((s) => s.length >= 3 && norm(f.name).includes(norm(s)));
+    H(h);
+    check(false);
+    fields(prior?.mapping || guess.map);
+    more(prior?.extras || guess.extras);
+    A(guess.map.altGuess || "");
+    B(raw.catalog?.brand || guess.brand || fromName || "");
+    M(raw.catalog?.model || f.name.match(/\b(?:2518|2528C)\b/i)?.[0] || "");
+  }
+  async function load(f, sheet = 0) {
+    if (!f || progress || busy) return;
+    set(null);
+    F(f);
+    fail("");
+    done(null);
+    say("Reading " + f.name + "…");
+    C(false);
+    E("");
+    try {
+      const raw = await read(f, say, sheet, kind);
+      if (!raw.lines.length) throw Error("This file contains no data rows.");
+      apply(raw, raw.best, f);
+      set(raw);
+    } catch (e) {
+      fail(e.message);
+    } finally {
+      say("");
+    }
+  }
+  const computed = useMemo(
+    () =>
+      data &&
+      plan({
+        kind,
+        head,
+        lines: data.lines,
+        catalog: data.catalog,
+        map,
+        brand,
+        model,
+        alt,
+        extras,
+        providers,
+      }),
+    [kind, head, data, map, brand, model, alt, extras, brandMap],
   );
-  return (
-    <div className="modelbatch stack">
-      <div className="between">
-        <div>
-          <div className="eyebrow">Model catalogue</div>
-          <h3>{file}</h3>
-        </div>
-        <button className="link" onClick={cancel}>
-          Discard
-        </button>
-      </div>
-      <div className="batchnumbers">
-        {[
-          [catalog.pages, "Table pages"],
-          [catalog.read, "Part entries"],
-          [rows.length, "Unique parts"],
-          [catalog.read - rows.length, "Repeated codes"],
-        ].map(([n, t]) => (
-          <div key={t}>
-            <b>{fmt(n)}</b>
-            <small>{t}</small>
-          </div>
-        ))}
-      </div>
-      <div className="fields">
-        <label className="field">
-          Vehicle brand
-          <input
-            required
-            list="pdfbrands"
-            value={make}
-            onChange={(e) => setMake(e.target.value)}
-          />
-        </label>
-        <datalist id="pdfbrands">
-          {[...Object.values(makes), "Ashok Leyland", "Eicher", "Mahindra"].map(
-            (t) => (
-              <option key={t}>{t}</option>
-            ),
-          )}
-        </datalist>
-        <label className="field">
-          Model
-          <input
-            required
-            value={model}
-            onChange={(e) => setModel(e.target.value)}
-          />
-        </label>
-      </div>
-      <div className="between wrapline">
-        <h3>Generated product names</h3>
-        <small>
-          {fmt(matches.length)} {matches.length === 1 ? "result" : "results"}
-        </small>
-      </div>
+  const config = (k, t, v, setter) => (
+    <label key={k}>
+      {t}
       <input
-        className="input"
-        aria-label="Search catalogue preview"
-        placeholder="Find an alternator, assembly or part number"
-        value={query}
-        onChange={(e) => {
-          search(e.target.value);
-          go(0);
-        }}
+        value={v}
+        placeholder="Use for blank rows"
+        list={k === "vehicle" ? undefined : "brand-options"}
+        maxLength={k === "vehicle" ? 100 : 50}
+        onChange={(e) => setter(e.target.value)}
       />
-      <div>
-        {matches.slice(5 * page, 5 * page + 5).map((p) => (
-          <details key={p.pn} className="record draft">
-            <summary>
-              <b>{productTitle(p)}</b>
-              <small>
-                {p.pn} · {cats[p.cat]} · PDF page {p.evidence[0][0]}
-                {p.evidence.length > 1
-                  ? " · " + p.evidence.length + " entries"
-                  : ""}
-              </small>
-            </summary>
-            {p.evidence.map(([pg, section, qty, note, description], i) => (
-              <small key={i}>
-                Page {pg} · {section} · {description}
-                {qty ? " · Assembly qty " + qty : ""} {note}
-              </small>
-            ))}
-          </details>
+    </label>
+  );
+  const column = (k, label, i, setter) => (
+    <label key={k}>
+      {label}
+      <select
+        value={i ?? ""}
+        onChange={(e) =>
+          setter(e.target.value === "" ? undefined : +e.target.value)
+        }
+      >
+        <option value="">Unmapped</option>
+        {headers.map((h, j) => (
+          <option value={j} key={j}>
+            {j + 1} · {h.slice(0, 65)}
+          </option>
         ))}
-      </div>
-      {matches.length > 5 && (
-        <div className="paging">
-          <button onClick={() => go(page - 1)} disabled={!page}>
-            Previous
-          </button>
-          <span>
-            Page {page + 1} of {fmt(Math.ceil(matches.length / 5))}
-          </span>
-          <button
-            onClick={() => go(page + 1)}
-            disabled={(page + 1) * 5 >= matches.length}
+      </select>
+    </label>
+  );
+  async function send() {
+    const op = { models: "upload", prices: "priceList", refs: "references" }[
+      kind
+    ];
+    const payload = {
+      kind,
+      rows: computed.rows,
+      file: file.name,
+      effective,
+      create,
+      headers,
+      mapping: map,
+      extras,
+    };
+    if (new Blob([JSON.stringify(payload)]).size > 18500000) {
+      fail("Split this batch into smaller files.");
+      return;
+    }
+    const res = await post(op, payload, "Import recorded");
+    if (res) {
+      done(res.imports[0]);
+      set(null);
+      F(null);
+      fail("");
+    } else
+      fail(
+        "Import did not complete. Check the message from the server. You can adjust the mapping and retry.",
+      );
+  }
+  const locked = !!progress || busy;
+  return (
+    <>
+      <div className="sbPanel">
+        <div className="between">
+          <h3>{modes[kind][0]}</h3>
+          <a
+            className="link"
+            download={"SpareBucket-" + kind + ".csv"}
+            href={
+              "data:text/csv;charset=utf-8," +
+              encodeURIComponent(modes[kind][3] + "\r\n")
+            }
           >
-            Next
+            CSV template
+          </a>
+        </div>
+        <p>
+          {kind === "models"
+            ? "Use a vehicle catalogue such as BharatBenz 2528C or Tata 2518. Match by brand and part number, retain existing descriptions and add compatible models."
+            : kind === "prices"
+              ? "Update exact brand and part numbers. Leave purchase cost blank to keep the existing cost. Your state discounts stay in place. Unmatched rates remain available for future parts."
+              : "Use one alternate per row or one supplier per column. Each new pair goes to the review queue. Only approved matches appear on the shop."}
+        </p>
+        <label
+          className="sbDrop"
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            load(e.dataTransfer.files[0]);
+          }}
+        >
+          <UploadCloud size={28} style={{ margin: "auto" }} />
+          Drop a file here or browse
+          <input
+            key={String(result?.id)}
+            type="file"
+            disabled={locked}
+            accept=".xlsx,.xls,.csv,.tsv,.pdf"
+            onChange={(e) => {
+              load(e.target.files[0]);
+              e.target.value = "";
+            }}
+          />
+          <small>
+            Excel, CSV, TSV or text PDF · 35 MB · 10,000 rows · up to 600 PDF
+            pages
+          </small>
+        </label>
+        {progress && <p role="status">{progress}</p>}
+        {error && <p role="alert">{error}</p>}
+        {result && (
+          <div role="status">
+            Saved {fmt(result.count)} records from {result.file}.{" "}
+            {result.skipped > 0 && fmt(result.skipped) + " omitted."}{" "}
+            {kind === "refs" && (
+              <button className="link" onClick={() => go("admin", { tab: 3 })}>
+                Review matches
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+      {kind === "prices" && <BulkTata />}
+      {data && (
+        <div
+          className="sbPanel"
+          onChange={(e) => {
+            if (e.target.name !== "confirm") check(false);
+          }}
+        >
+          <h3>Check the source · {file.name}</h3>
+          {data.catalog ? (
+            <p>
+              {fmt(data.catalog.products.length)} distinct parts from{" "}
+              {data.catalog.pages} pages. {data.catalog.rejected || 0} rejected
+              during extraction.
+            </p>
+          ) : (
+            <>
+              <div className="sbFields">
+                {data.sheets?.length > 1 && (
+                  <label>
+                    Worksheet
+                    <select
+                      value={data.sheet}
+                      onChange={(e) => load(file, +e.target.value)}
+                    >
+                      {data.sheets.map((x, i) => (
+                        <option key={x} value={i}>
+                          {x}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <label>
+                  Column headings
+                  <select
+                    value={head}
+                    onChange={(e) => apply(data, +e.target.value, file)}
+                  >
+                    <option value={-1}>No header row</option>
+                    {data.lines.slice(0, 60).map((r, i) => (
+                      <option value={i} key={i}>
+                        Row {i + 1} · {r.join(" / ").slice(0, 93)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <details>
+                <summary>View original rows</summary>
+                <div className="sbPreview">
+                  <table>
+                    <tbody>
+                      {data.lines
+                        .slice(Math.max(0, head), head + 6)
+                        .map((r, i) => (
+                          <tr key={i}>
+                            {r.map((v, j) => (
+                              <td key={j}>{v}</td>
+                            ))}
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                </div>
+              </details>
+              <div className="sbFields">
+                {Object.entries(columns[kind]).map(([k, label]) =>
+                  column(k, label, map[k], (v) => fields({ ...map, [k]: v })),
+                )}
+              </div>
+            </>
+          )}
+          <datalist id="brand-options">
+            {providers.map((b) => (
+              <option key={b}>{b}</option>
+            ))}
+          </datalist>
+          <div className="sbFields">
+            {config(
+              "b",
+              kind === "refs" ? "Default original brand" : "Default brand",
+              brand,
+              B,
+            )}
+            {kind === "models" &&
+              config("vehicle", "Default vehicle model", model, M)}
+            {kind === "refs" &&
+              config("alt", "Default alternate brand", alt, A)}
+            {kind === "prices" && (
+              <label>
+                Effective date in India (optional)
+                <input
+                  type="date"
+                  value={effective}
+                  onChange={(e) => E(e.target.value)}
+                />
+              </label>
+            )}
+          </div>
+          {kind === "prices" && (
+            <label>
+              <input
+                type="checkbox"
+                checked={create}
+                onChange={(e) => C(e.target.checked)}
+              />
+              Also create missing products with descriptions now
+            </label>
+          )}
+          {kind === "refs" && (
+            <>
+              {extras.map((r, i) => (
+                <div className="sbFields" key={i}>
+                  {column("supplier", "Additional number", r.index, (v) =>
+                    more(extras.map((x) => (r === x ? { ...r, index: v } : x))),
+                  )}
+                  {config("alt", "Supplier name", r.brand, (v) =>
+                    more(extras.map((x) => (r === x ? { ...r, brand: v } : x))),
+                  )}
+                  <button
+                    className="link"
+                    onClick={() => more(extras.filter((x) => x !== r))}
+                  >
+                    Remove column
+                  </button>
+                </div>
+              ))}
+              <button
+                className="link"
+                onClick={() => more([...extras, { brand: "" }])}
+              >
+                + Add supplier column
+              </button>
+            </>
+          )}
+          <h3>
+            {fmt(computed.rows.length)} ready · {fmt(computed.skipped)} excluded
+            · {fmt(computed.repeated)} repeats combined
+          </h3>
+          {computed.errors.length > 0 && (
+            <details>
+              <summary>Check exclusions · first 40</summary>
+              {computed.errors.map(([n, m], i) => (
+                <p key={i}>
+                  Row {n} · {m}
+                </p>
+              ))}
+            </details>
+          )}
+          {computed.rows.length > 0 && (
+            <>
+              <small>Preview of the first 50 records</small>
+              <Preview kind={kind} rows={computed.rows} />
+            </>
+          )}
+          {computed.rows.length > 10000 && (
+            <p role="alert">
+              Split the file into batches of up to 10,000 records.
+            </p>
+          )}
+          <label>
+            <input
+              name="confirm"
+              type="checkbox"
+              checked={confirmed}
+              onChange={(e) => check(e.target.checked)}
+            />
+            I checked the brand, column mapping and preview.
+          </label>
+          <button
+            className="btn primary"
+            onClick={send}
+            disabled={
+              !confirmed ||
+              locked ||
+              !computed.rows.length ||
+              computed.rows.length > 10000
+            }
+          >
+            {kind === "models"
+              ? "Import vehicle parts"
+              : kind === "prices"
+                ? "Apply price list"
+                : "Send pairs for review"}
           </button>
         </div>
       )}
-      <div className="notice">
-        Check the vehicle and names before saving. All {fmt(rows.length)} parts
-        will be matched by brand and part number. Existing prices stay in place.
-        Assembly quantities never set stock. {fmt(catalog.rejected)} incomplete
-        or non-service lines were excluded.
+    </>
+  );
+}
+export default function Importer() {
+  const { db, busy, post } = useShop(),
+    [kind, choose] = state("models");
+  return (
+    <div className="sbDesk">
+      <div className="sbKinds">
+        {Object.entries(modes).map(([key, [title, copy, Icon]]) => (
+          <button
+            key={key}
+            aria-pressed={kind === key}
+            onClick={() => choose(key)}
+          >
+            <Icon size={23} />
+            <b>{title}</b>
+            <small>{copy}</small>
+          </button>
+        ))}
       </div>
-      <button
-        className="btn primary"
-        disabled={!b || !vehicle || busy || !rows.length}
-        onClick={async () => {
-          if (await post("upload", { file, rows }, "Model catalogue applied"))
-            cancel();
-        }}
-      >
-        Apply {fmt(rows.length)} products to catalogue
-      </button>
+      <Flow key={kind} kind={kind} />
+      <h3>Import history</h3>
+      <p>
+        Disable a batch to remove its contribution. Later edits and other active
+        batches remain.
+      </p>
+      {!db.imports.length && <p>No extra files imported yet.</p>}
+      {db.imports.map((x) => (
+        <div className="sbPanel" key={x.id}>
+          <div className="between">
+            <b>{x.file}</b>
+            <button
+              className="link"
+              disabled={busy}
+              onClick={() => post("toggle", { id: x.id }, "Batch updated")}
+            >
+              {x.enabled ? "Disable" : "Restore"}
+            </button>
+          </div>
+          <small>
+            {x.kind ||
+              (x.prices
+                ? "Tata prices"
+                : x.references
+                  ? "Cross-references"
+                  : "Catalogue")}{" "}
+            · {fmt(x.count)} rows · {date(x.time)}{" "}
+            {x.effective && " · Effective " + x.effective}{" "}
+            {x.added > 0 && " · Created " + fmt(x.added)} ·{" "}
+            {x.enabled ? "Enabled" : "Disabled"}
+          </small>
+        </div>
+      ))}
     </div>
   );
 }

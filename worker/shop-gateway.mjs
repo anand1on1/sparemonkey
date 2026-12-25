@@ -6,14 +6,18 @@ export class BuyerAPI extends WorkerEntrypoint {
     const u = new URL(request.url);
     if (
       u.hostname !== "shop.internal" ||
-      u.pathname !== "/catalogue" ||
+      !["/catalogue", "/market"].includes(u.pathname) ||
       !["GET", "POST", "DELETE"].includes(request.method)
     )
       return new Response(null, { status: 403 });
     const stub = this.env.SHOP_STAGING.get(
       this.env.SHOP_STAGING.idFromName("shop-staging-v1"),
     );
-    const url = new URL("https://storage.invalid/buyer");
+    const url = new URL(
+      u.pathname === "/market"
+        ? "https://storage.invalid/market"
+        : "https://storage.invalid/buyer",
+    );
     url.search = u.search;
     const headers = new Headers();
     for (const k of ["x-session", "x-client", "x-state"])

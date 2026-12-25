@@ -52,6 +52,7 @@ import {
   Image as Img,
 } from "lucide-react";
 import {
+  refKey,
   cats,
   makes,
   names,
@@ -72,6 +73,7 @@ import {
   offersFor,
   regions,
 } from "../lib/common";
+import MarketDesk from "./market-desk";
 import Importer from "./upload";
 import { Promotions, NewBrand, DiscountEdit, VendorEdit } from "./promotions";
 const ctx = createContext(null),
@@ -372,6 +374,22 @@ function Tickets({ desk = false }) {
                     {t.cost > 0 && " · Cost " + money(t.cost)}
                   </div>
                 )}
+                {desk && t.market && (
+                  <div className="sbPanel">
+                    <b>
+                      {t.market.business} · {money(t.market.price)} /{" "}
+                      {t.market.unit}
+                    </b>
+                    {t.vendorRate ? (
+                      <span>
+                        Vendor total {money(t.vendorRate.amount)} ·{" "}
+                        {t.vendorRate.note}
+                      </span>
+                    ) : (
+                      <small>Awaiting vendor rate</small>
+                    )}
+                  </div>
+                )}
                 {t.tracking && <p>Tracking · {t.tracking}</p>}
                 {t.reason && <p>Return reason · {t.reason}</p>}
                 {t.reference && <p>Refund reference · {t.reference}</p>}
@@ -551,7 +569,7 @@ function Reply({ t, status }) {
           <Field
             title="Vendor"
             name="vendor"
-            defaultValue={t.vendor}
+            defaultValue={t.vendor || t.market?.business}
             required
             list="vendors"
           />
@@ -1300,12 +1318,14 @@ function Review() {
   const list = review[type]
     .map((r) => ({
       r,
-      key: refs ? r.slice(0, 3).join("|") : "Tata row " + r[2],
+      key: refs ? refKey(r) : "Tata row " + r[2],
     }))
     .filter(
       ({ r, key }) =>
         (!status || (db.decisions[key] || "Pending") === status) &&
-        r.join(" ").toLowerCase().includes(q.toLowerCase()),
+        (r.join(" ") + (refs ? " " + names(r[5] || "T") : ""))
+          .toLowerCase()
+          .includes(q.toLowerCase()),
     );
   return (
     <div className="stack">
@@ -1357,7 +1377,7 @@ function Review() {
           <div className="grow">
             <b>
               {refs
-                ? "Tata " + r[1] + " / " + r[0] + " " + r[2]
+                ? names(r[5] || "T") + " " + r[1] + " / " + r[0] + " " + r[2]
                 : r[0] + " · " + r[1]}
             </b>
             <small>
@@ -1413,6 +1433,8 @@ const tabs = [
   ["Enquiries & orders", ClipboardList],
   ["Settings", Settings2],
   ["Buying terms", Warehouse],
+  ["Marketplace", Shop],
+  ["Brand images", Img],
 ];
 function Admin() {
   const { db, open, post, go, params, review } = useShop(),
@@ -1526,7 +1548,16 @@ function Admin() {
           {tab === 1 && <Products />}
           {tab === 2 && <Importer />}
           {tab === 3 && <Review />}
-          {tab === 4 && <Promotions />}
+          {tab === 4 && (
+            <>
+              <button className="link" onClick={() => jump(9)}>
+                Manage brand images
+              </button>
+              <Promotions />
+            </>
+          )}
+          {tab === 8 && <MarketDesk key="market" />}
+          {tab === 9 && <MarketDesk key="logo" media />}
           {tab === 7 && <Pricing />}
           {tab === 5 && <Tickets desk />}
           {tab === 6 && (

@@ -80,6 +80,7 @@ const office = await build({
   define: { "process.env.NODE_ENV": '"production"' },
 });
 const officeCSS =
+  read("client/shop/app/desk.css") +
   read("storefront/src/shop.css").replace(/url\([^)]+\)/g, "none") +
   "\n:root{--orange:#5149ca}body{font-family:system-ui,Arial,sans-serif}main{padding-bottom:42px}";
 writeFileSync(

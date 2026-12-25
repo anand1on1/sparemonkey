@@ -1,4 +1,5 @@
 import {
+  refKey,
   makes,
   names,
   brandCode,
@@ -15,6 +16,8 @@ import {
   defaults,
   covers,
 } from "../client/shop/lib/common.js";
+import { labels } from "./labels.mjs";
+import { Exchange } from "./exchange.mjs";
 import { manage } from "./manage.mjs";
 export function check(ok, msg = "Please check the details.", status = 400) {
   if (!ok) throw Object.assign(Error(msg), { status });
@@ -149,7 +152,11 @@ const cleanName = (name) => name.replace(/\s*\(SUPPLIER\b[^)]*\)/gi, "");
 export class Commerce {
   constructor(store) {
     this.store = store;
+    this.exchange = new Exchange(store);
     this.sql = store.sql;
+    this.sql.exec(
+      "CREATE TABLE IF NOT EXISTS references_data(batch TEXT,n INTEGER,data TEXT,PRIMARY KEY(batch,n))",
+    );
     store.storage.transactionSync(() => init(store));
     this.containsEdits = false;
   }
@@ -173,6 +180,13 @@ export class Commerce {
       ...parse(state.data),
       ...fields(parse(buyer?.data || "{}"), personal),
     };
+    const brandKeys = new Set(
+      [...this.db.brands, ...Object.values(makes)].map(norm),
+    );
+    this.db.brands = [
+      ...this.db.brands,
+      ...labels.filter((b) => !brandKeys.has(norm(b))),
+    ];
     if (region !== undefined)
       this.db.region = regions.includes(region) ? region : "";
     if (Array.isArray(this.db.offers)) this.db.offers = {};
@@ -181,7 +195,15 @@ export class Commerce {
     this.cache = new Map();
     this.overrides = new Map();
     const enabled = this.db.imports.filter((i) => i.enabled);
-    this.newRates = enabled.find((i) => i.prices);
+    const today = todayIndia();
+    const latest = enabled.find((i) => i.prices);
+    this.priceLists = enabled.filter(
+      (i) =>
+        i === latest ||
+        (i.multirates && (!i.effective || i.effective <= today)),
+    );
+    this.reviewCache = null;
+    this.rateCache = new Map();
     if (this.containsEdits || this.store.one("SELECT id FROM edits LIMIT 1")) {
       this.containsEdits = true;
       for (const batch of [...enabled.map((i) => i.id).reverse(), "manual"]) {
@@ -194,14 +216,36 @@ export class Commerce {
     }
   }
   getReview() {
-    const r = this.store.record(this.base, "catalogue/reviewSource");
+    if (this.reviewCache) return this.reviewCache;
+    const r = { ...this.store.record(this.base, "catalogue/reviewSource") };
     r.links = [
       ...this.db.imports
         .filter((i) => i.enabled)
-        .flatMap((i) => i.references || []),
+        .flatMap((i) =>
+          i.pairs
+            ? Array.from(
+                this.sql.exec(
+                  "SELECT data FROM references_data WHERE batch=? ORDER BY n",
+                  i.id,
+                ),
+                (x) => parse(x.data),
+              ).flat()
+            : i.references || [],
+        ),
       ...r.links,
     ];
-    return r;
+    r.links = Array.from(new Map(r.links.map((l) => [refKey(l), l])).values());
+    return (this.reviewCache = r);
+  }
+  managerTicket(t) {
+    if (t.market) {
+      const row = this.store.one(
+        "SELECT reply FROM sale_requests WHERE ticket=?",
+        t.id,
+      );
+      if (row?.reply) t.vendorRate = parse(row.reply);
+    }
+    return t;
   }
   snapshot() {
     const db = this.admin ? { ...this.db } : fields(this.db, personal);
@@ -215,7 +259,7 @@ export class Commerce {
         );
     db.manager = this.admin;
     db.tickets = Array.from(tickets, (r) =>
-      this.admin ? parse(r.data) : pubTicket(parse(r.data)),
+      this.admin ? this.managerTicket(parse(r.data)) : pubTicket(parse(r.data)),
     );
     return {
       db,
@@ -277,15 +321,24 @@ export class Commerce {
     const p0 = this.raw(id);
     if (!p0 || (p0.hidden && !privateFields)) return null;
     const p = { ...p0 };
-    if (this.newRates && p.b === "T") {
-      const a = this.store.one(
-        "SELECT data FROM rates WHERE batch=? AND n=?",
-        this.newRates.id,
-        rateBucket(p.pn),
-      );
-      if (a) {
-        const values = parse(a.data)[p.pn];
-        if (Array.isArray(values)) [p.mrp, p.cost] = values;
+    for (const batch of this.priceLists) {
+      if (batch.prices ? p.b !== "T" : !batch.brands.includes(p.b)) continue;
+      const key = batch.prices ? p.pn : id,
+        n = rateBucket(key),
+        cacheKey = batch.id + ":" + n;
+      if (!this.rateCache.has(cacheKey)) {
+        const row = this.store.one(
+          "SELECT data FROM rates WHERE batch=? AND n=?",
+          batch.id,
+          n,
+        );
+        this.rateCache.set(cacheKey, row ? parse(row.data) : {});
+      }
+      const values = this.rateCache.get(cacheKey)[key];
+      if (Array.isArray(values)) {
+        p.mrp = values[0];
+        if (values[1] != null) p.cost = values[1];
+        break;
       }
     }
     const d = brandDiscount(this.db, p.b),
@@ -304,10 +357,11 @@ export class Commerce {
     if (full) {
       p.links = [];
       for (const l of this.getReview().links) {
-        if (this.db.decisions[l.slice(0, 3).join("|")] !== "Approved") continue;
-        if (p.b === "T" && l[1] === p.pn) p.links.push({ b: l[0], pn: l[2] });
+        if (this.db.decisions[refKey(l)] !== "Approved") continue;
+        if (p.b === (l[5] || "T") && l[1] === p.pn)
+          p.links.push({ b: l[0], pn: l[2] });
         if (names(p.b) === l[0] && p.pn === l[2])
-          p.links.push({ b: names("T"), pn: l[1] });
+          p.links.push({ b: names(l[5] || "T"), pn: l[1] });
       }
     }
     if (privateFields) return p;
@@ -333,7 +387,17 @@ export class Commerce {
           if (v) vehicles[v] = (vehicles[v] || 0) + 1;
       }
     }
-    const list = [];
+    const list = [],
+      styles = this.exchange.style();
+    const featured = ["Bosch", "Eicher", "Mahindra", "SKF"];
+    const rank = (b) =>
+      Object.hasOwn(styles, b)
+        ? styles[b].priority
+        : counts[b]
+          ? 0
+          : featured.includes(b)
+            ? 0
+            : -1;
     for (const b of new Set([
       ...Object.keys(counts),
       ...this.db.brands,
@@ -341,9 +405,10 @@ export class Commerce {
     ])) {
       const discount = brandDiscount(this.db, b)?.off || 0,
         rate = enquiryRate(this.db, b);
-      if (!discount && !counts[b] && !this.admin) continue;
+      if (styles[b]?.hidden && !this.admin) continue;
       list.push({
         b,
+        image: styles[b]?.image || "",
         discount,
         onRequest: rate > discount,
         off: Math.max(discount, rate),
@@ -352,7 +417,13 @@ export class Commerce {
     return {
       counts,
       vehicles: Object.entries(vehicles).filter(([, n]) => n > 0),
-      list: list.sort((a, b) => b.off - a.off),
+      list: list.sort(
+        (a, b) =>
+          rank(b.b) - rank(a.b) ||
+          b.off - a.off ||
+          (counts[b.b] || 0) - (counts[a.b] || 0) ||
+          names(a.b).localeCompare(names(b.b)),
+      ),
       region: this.db.region,
     };
   }
@@ -363,6 +434,17 @@ export class Commerce {
         .replace(/^(?:OEM|PART NUMBER|PART NO\.?|P\/N)\s*[:#-]?\s+/, "")
         .replace(/BHARAT[ -]BENZ/g, "BHARATBENZ")
         .replace(/ALTERANTOR/g, "ALTERNATOR");
+    if (!brand) {
+      const candidate = [...this.db.brands]
+        .sort((a, b) => b.length - a.length)
+        .find(
+          (b) => q === b.toUpperCase() || q.startsWith(b.toUpperCase() + " "),
+        );
+      if (candidate) {
+        brand = candidate;
+        q = q.slice(candidate.length).trim();
+      }
+    }
     const tokens = q.split(/\s+/).filter(Boolean),
       words = [];
     for (let word of tokens) {
@@ -389,36 +471,55 @@ export class Commerce {
       );
     }
     q = words.join(" ");
+    const pinned = p.brand;
     const front = new Set();
-    const match = (p) =>
+    const match = (p, source = "") =>
       p &&
       (this.admin || !p.hidden) &&
-      (!brand || brand === p.b) &&
+      (!brand || brand === p.b || (!pinned && source === brand)) &&
       (cat === "" || p.cat === +cat) &&
       (!vehicle || p.vehicle === vehicle || p.models?.includes(vehicle));
-    if (/\d/.test(q)) {
+    if (q && norm(q)) {
       const code = norm(q);
-      for (const b of [
-        ...Object.keys(this.summary.brands),
-        ...this.db.brands,
-      ]) {
-        const id = b + "~" + q;
-        if (match(this.raw(id))) front.add(id);
-      }
+      if (/\d/.test(q))
+        for (const b of [
+          ...Object.keys(this.summary.brands),
+          ...this.db.brands,
+        ]) {
+          const id = b + "~" + q;
+          if (match(this.raw(id))) front.add(id);
+        }
       for (const edge of this.getReview().links) {
-        if (this.db.decisions[edge.slice(0, 3).join("|")] !== "Approved")
-          continue;
+        if (this.db.decisions[refKey(edge)] !== "Approved") continue;
         const id =
           norm(edge[2]) === code
-            ? "T~" + edge[1]
+            ? (edge[5] || "T") + "~" + edge[1]
             : norm(edge[1]) === code
               ? brandCode(edge[0]) + "~" + edge[2]
               : "";
-        if (id && match(this.raw(id))) front.add(id);
+        if (
+          id &&
+          match(
+            this.raw(id),
+            norm(edge[2]) === code ? brandCode(edge[0]) : edge[5] || "T",
+          )
+        )
+          front.add(id);
       }
     }
     for (const [id, p] of this.overrides)
-      if (match(p) && words.every((w) => norm(p.pn + p.name).includes(norm(w))))
+      if (
+        match(p) &&
+        words.every((w) =>
+          norm(
+            p.pn +
+              p.name +
+              names(p.b) +
+              (p.vehicle || "") +
+              (p.models || []).join(" "),
+          ).includes(norm(w)),
+        )
+      )
         front.add(id);
     const page = Math.min(50000, Math.max(0, Math.floor(+p.page || 0)));
     const ids = this.store.find(this.base, {
@@ -586,6 +687,7 @@ export class Commerce {
       at,
       message: str(a.message, 600),
     };
+    if (a.listing) this.exchange.submit(ticket, a);
     this.sql.exec(
       "INSERT INTO tickets VALUES(?,?,?,?)",
       id,
@@ -667,6 +769,7 @@ export class Commerce {
         const o = this.db.offers[l.id]?.find((o) => o.batch === l.batch);
         if (o) o.qty += l.qty;
       }
+    this.exchange.transition(t, next);
     t.status = next;
     t.history.push([next, Date.now()]);
     this.sql.exec("UPDATE tickets SET data=? WHERE id=?", enc(t), t.id);
@@ -758,6 +861,7 @@ export class Commerce {
       );
     }
     this.version = this.rev + "/" + this.personalRev;
+    this.reviewCache = null;
     return this.snapshot();
   }
   execute({ method, payload, user, client, admin = false, region }) {

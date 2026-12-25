@@ -27,9 +27,15 @@ export function mapping(h) {
   const a = infer(h).mapping;
   return a.map((k, i) => special[norm(h[i])] || k);
 }
-export async function read(file, progress = () => {}) {
+export async function read(
+  file,
+  progress = () => {},
+  sheet = 0,
+  kind = "models",
+) {
   if (!file || file.size > 35000000) throw Error("Choose a file up to 35 MB.");
-  let lines = [];
+  let lines = [],
+    sheets = [];
   if (/\.pdf$/i.test(file.name)) {
     if (!window.pdfjsLib) await script("/sb-store/lib/pdf.min.mjs");
     const pdf = window.pdfjsLib;
@@ -66,7 +72,7 @@ export async function read(file, progress = () => {}) {
         }
       }
       const catalog = model.result();
-      if (catalog) {
+      if (catalog && kind === "models") {
         if (catalog.products.length > 10000)
           throw Error(
             "Split this catalogue into files with up to 10,000 distinct products.",
@@ -96,9 +102,10 @@ export async function read(file, progress = () => {}) {
       raw: true,
       sheetRows: 10100,
     });
+    sheets = book.SheetNames;
     lines = X.utils
-      .sheet_to_json(book.Sheets[book.SheetNames[0]], {
-        raw: true,
+      .sheet_to_json(book.Sheets[book.SheetNames[sheet]], {
+        raw: false,
         header: 1,
         defval: "",
         blankrows: false,
@@ -112,13 +119,29 @@ export async function read(file, progress = () => {}) {
     score = 0;
   lines.slice(0, 40).forEach((r, i) => {
     const a = mapping(r);
-    let s = a.filter(Boolean).length + (a.includes("pn") ? 5 : 0);
+    if (
+      kind === "refs" &&
+      r.some((c) =>
+        /^(?:TATA|OEM|OE|ORIGINAL)(?:PART)?(?:NO|NUMBER|CODE|PN)$/.test(
+          norm(c),
+        ),
+      )
+    )
+      a.push("pn");
+    let s =
+      a.filter(Boolean).length +
+      (a.includes("pn") ||
+      r.some((c) =>
+        /(PARTNUMBER|PARTNO|PARTCODE|ORIGINALNUMBER)$/.test(norm(c)),
+      )
+        ? 5
+        : 0);
     if (s > score) {
       score = s;
       best = i;
     }
   });
-  return { lines, best: score >= 5 ? best : -1 };
+  return { lines, sheets, sheet, best: score >= 5 ? best : -1 };
 }
 export async function readList(f) {
   const { lines, best } = await read(f),

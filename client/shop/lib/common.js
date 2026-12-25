@@ -241,3 +241,7 @@ export function netPrice(mrp, pct) {
     ) / 100
   );
 }
+// Retain keys for earlier Tata-only imports.
+export function refKey(r) {
+  return (r[5] && r[5] !== "T" ? r[5] + "|" : "") + r.slice(0, 3).join("|");
+}

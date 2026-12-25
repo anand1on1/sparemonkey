@@ -1,3 +1,4 @@
+import { Exchange } from "./exchange.mjs";
 import { Commerce } from "./commerce.mjs";
 import shopPage from "../dist/shop.html";
 import priceWorker from "../dist/price.html";
@@ -65,7 +66,8 @@ export default {
           },
         );
       }
-      if (path !== "/shop/api/store") return answer("Not found", 404);
+      if (path !== "/shop/api/store" && path !== "/shop/api/market")
+        return answer("Not found", 404);
       if (
         request.method !== "GET" &&
         !(
@@ -79,9 +81,16 @@ export default {
         env.SHOP_STAGING.idFromName("shop-staging-v1"),
       );
       const res = await obj.fetch(
-        "https://storage.invalid/manager" + new URL(request.url).search,
+        (path === "/shop/api/market"
+          ? "https://storage.invalid/market-admin"
+          : "https://storage.invalid/manager") + new URL(request.url).search,
         { method: request.method, body: request.body },
       );
+      if (
+        path === "/shop/api/market" &&
+        res.headers.get("content-type") === "image/jpeg"
+      )
+        return res;
       return answer(await res.text(), res.status, "application/json");
     }
     if (path === "/migration" || path === "/migration/api") {
@@ -244,6 +253,43 @@ export class ShopStorage extends DurableObject {
   }
   async fetch(request) {
     const url = new URL(request.url);
+    if (url.pathname === "/market" || url.pathname === "/market-admin") {
+      try {
+        this.exchange ??= new Exchange(this.db);
+        const result = await this.exchange.handle({
+          admin: url.pathname === "/market-admin",
+          method: request.method,
+          query: Object.fromEntries(url.searchParams),
+          body: request.method === "POST" ? await request.json() : {},
+          session: request.headers.get("x-session") || "",
+          client: request.headers.get("x-client") || "unknown",
+        });
+        if (result.jpeg)
+          return new Response(
+            Uint8Array.from(atob(result.jpeg), (c) => c.charCodeAt(0)),
+            {
+              headers: {
+                "content-type": "image/jpeg",
+                "cache-control": "private, max-age=60",
+                "x-content-type-options": "nosniff",
+                "content-security-policy": "default-src 'none'",
+              },
+            },
+          );
+        return Response.json(result, {
+          headers: { "cache-control": "private, no-store" },
+        });
+      } catch (e) {
+        return Response.json(
+          {
+            error: e.status
+              ? e.message
+              : "Unable to process marketplace request.",
+          },
+          { status: e.status || 503 },
+        );
+      }
+    }
     if (url.pathname === "/manager" || url.pathname === "/buyer") {
       const admin = url.pathname === "/manager";
       try {
