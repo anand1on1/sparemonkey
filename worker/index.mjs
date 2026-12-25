@@ -1,3 +1,5 @@
+import migration from "../dist/migration.html";
+import { ShopDB } from "./shop-store.mjs";
 import { DurableObject } from "cloudflare:workers";
 import page from "../dist/index.html";
 import { roleFor, writeAllowed, validSnapshot, LIMIT } from "./access.mjs";
@@ -25,6 +27,45 @@ export default {
         "Private finder. Access sign-in and a permitted email are required.",
         403,
       );
+    if (path === "/migration" || path === "/migration/api") {
+      if (role !== "admin") return answer("Permission denied", 403);
+      if (path === "/migration" && request.method === "GET") {
+        const page = answer(migration, 200, "text/html");
+        page.headers.set(
+          "content-security-policy",
+          "default-src 'none'; connect-src 'self'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+        );
+        return page;
+      }
+      if (path !== "/migration/api") return answer("Not found", 404);
+      if (
+        request.method !== "GET" &&
+        !(request.method === "POST" && writeAllowed(request, role))
+      )
+        return answer("Permission denied", 403);
+      if (
+        request.method === "POST" &&
+        !(
+          Number(request.headers.get("content-length")) > 0 &&
+          Number(request.headers.get("content-length")) <= 3000000
+        )
+      )
+        return answer("Invalid size", 413);
+      const target = env.SHOP_STAGING.get(
+        env.SHOP_STAGING.idFromName("shop-staging-v1"),
+      );
+      try {
+        const res = await target.fetch(
+          new Request("https://storage.invalid/private", {
+            method: request.method,
+            body: request.body,
+          }),
+        );
+        return answer(await res.text(), res.status, "application/json");
+      } catch {
+        return answer("Private storage unavailable", 503);
+      }
+    }
     if (path === "/" && request.method === "GET")
       return answer(page, 200, "text/html");
     if (path === "/api/session" && request.method === "GET")
@@ -136,5 +177,21 @@ export class Catalogue extends DurableObject {
       200,
       "application/json",
     );
+  }
+}
+
+export class ShopStorage extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.db = new ShopDB(ctx.storage);
+  }
+  async fetch(request) {
+    try {
+      if (request.method === "GET") return Response.json(this.db.status());
+      if (request.method !== "POST") return Response.json({}, { status: 405 });
+      return Response.json(await this.db.run(await request.json()));
+    } catch {
+      return Response.json({}, { status: 400 });
+    }
   }
 }

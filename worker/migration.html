@@ -1,0 +1,85 @@
+<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta charset="UTF-8">
+<title>SpareBucket • Private migration</title>
+<style>
+*{box-sizing:border-box}body{font:16px/1.55 system-ui;color:#182340;background:#f4f6fa;margin:40px auto;padding:0 5%;max-width:960px}a{color:#554aca}h1{font-size:34px;letter-spacing:-1.5px}section{padding:26px 30px;background:white;border:1px solid #dfe4ef;border-radius:18px;margin:20px 0}h2{font-size:21px;margin:0 0 14px}p{color:#4a5875}button,input{font:inherit;color:inherit;border-radius:10px;border:1px solid #cdd5e6;padding:10px 15px;max-width:100%;margin:6px 0}button{cursor:pointer;color:white;background:#4843c4;border-color:transparent;font-weight:600}button:disabled{opacity:.4}progress{width:100%;margin-top:18px;accent-color:#13785b}#status{font-weight:600}li{padding-bottom:10px}strong{color:#0c654e}small{display:block;color:#4a5875}h1+p{max-width:65ch}
+</style></head><body>
+<a href="/">← Private parts finder</a><h1>Shop database migration</h1>
+<p>Review SpareBucket data in private staging. Uploads here leave the live shop, DNS and supplier finder data unchanged.</p>
+<section><h2>Verified snapshots</h2><div id="list"></div></section>
+<section><h2>Import a snapshot</h2><p>Select a copy of <b>store.sqlite</b> from cPanel. The database is read in your browser. Review the counts below, then transfer business records to Cloudflare. Admin hashes, activation codes and sign-in sessions are excluded. You can also resume a private .sbpack upload.</p>
+<input type="file" id="file" accept=".sqlite,.sbpack" aria-label="Private snapshot"> <button disabled id="start">Stage and verify</button><small id="details"></small>
+<progress value="0" max="1"></progress><p role="status" id="status">Waiting for a file</p></section>
+<section><h2>Check a staged part</h2>
+<form><input id="q" placeholder="Part number or name" required maxlength="90"> <button id="search" disabled>Find part</button></form><ol id="result"></ol>
+</section>
+<!-- LICENSE -->
+<script>
+/*SQL_BOOT*/
+
+const el=id=>document.getElementById(id),file=el('file'),go=el('start'),msg=el('status'),bar=document.querySelector('progress')
+let header,gen,meta,offset,prepared
+async function call(data){
+ const response=await fetch('/migration/api',{cache:'no-store',redirect:'error',...(data?{method:'POST',headers:{'content-type':'application/json','x-sparebucket-write':'1'},body:JSON.stringify(data)}:{})})
+ if(!response.ok)throw Error('Request failed ('+response.status+'). Reopen the protected page and resume with the same file.')
+ return response.json()
+}
+const counts=m=>Object.entries(m.counts).map(([k,n])=>n.toLocaleString('en-IN')+' '+k).join(' · ')
+async function refresh(){
+ const all=await call()
+ el('list').replaceChildren()
+ if(!all.length)el('list').textContent='No snapshots staged yet.'
+ for(const m of all){
+  const item=document.createElement('p'),title=document.createElement('strong'),info=document.createElement('small')
+  title.textContent=(m.kind==='base'?'Base catalogue':'Live shop')+' · '+(m.ready?'Verified':'Incomplete')+' · '+m.received+'/'+m.total+' blocks'
+  info.textContent=m.gen.slice(0,12)+' · '+counts(m)
+  item.append(title,info);el('list').append(item)
+ }
+ gen=all.find(m=>m.kind==='base'&&m.ready)?.gen
+ el('search').disabled=!gen
+}
+file.onchange=async()=>{
+ go.disabled=true;el('details').textContent='';bar.value=0
+ try{
+  msg.textContent='Reading locally…'
+  file.disabled=true
+  const raw=file.files[0]
+  prepared=raw.name.toLowerCase().endsWith('.sqlite')?await packLive(raw,await initSqlJs({wasmBinary:Uint8Array.from(atob('WASM_BYTES'),c=>c.charCodeAt(0))})):raw
+  const src=prepared,bytes=new Uint8Array(await src.slice(0,100000).arrayBuffer())
+  offset=bytes.indexOf(10)+1
+  header=new TextDecoder().decode(bytes.slice(0,offset-1));meta=JSON.parse(header)
+  if(meta.format!==1||!['live','base'].includes(meta.kind)||offset+meta.chunks.reduce((s,p)=>s+p[0],0)!==src.size)throw Error()
+  el('details').textContent=counts(meta)
+  msg.textContent='Ready for private staging';go.disabled=false
+ }catch(e){msg.textContent=e.message||'Select an intact migration snapshot.'} finally{file.disabled=false}
+}
+go.onclick=async()=>{
+ file.disabled=go.disabled=true
+ try{
+  const {gen,received}=await call({action:'start',meta:header})
+  let pos=offset;bar.max=meta.chunks.length
+  for(const [n,[len]] of meta.chunks.entries()){
+   msg.textContent='Verifying block '+(n+1)+' of '+meta.chunks.length
+   if(!received.includes(n)){
+    const text=await prepared.slice(pos,pos+len).text()
+    await call({action:'chunk',gen,n,text})
+   }
+   pos+=len;bar.value=n+1
+  }
+  const staged=await call({action:'verify',gen})
+  await refresh()
+  msg.textContent='Verified and stored privately · '+counts(staged)
+ }catch(e){msg.textContent=e.message}
+ finally{file.disabled=go.disabled=false}
+}
+document.querySelector('form').onsubmit=async e=>{
+ e.preventDefault();el('result').textContent='Searching…'
+ try{
+ const found=await call({action:'search',gen,q:el('q').value})
+ el('result').textContent=found.list.length?'':'No matching part.'
+ for(const p of found.list){
+  const li=document.createElement('li');li.textContent=[p.pn,p.name,p.vehicle].filter(Boolean).join(' · ');el('result').append(li)
+ }
+ }catch(e){el('result').textContent=e.message}
+}
+refresh().catch(e=>{msg.textContent=e.message})
+</script></body></html>

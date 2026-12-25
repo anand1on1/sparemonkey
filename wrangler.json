@@ -6,8 +6,38 @@
   "workers_dev": true,
   "preview_urls": false,
   "durable_objects": {
-    "bindings": [{ "name": "CATALOGUE", "class_name": "Catalogue" }]
+    "bindings": [
+      {
+        "name": "CATALOGUE",
+        "class_name": "Catalogue"
+      },
+      {
+        "name": "SHOP_STAGING",
+        "class_name": "ShopStorage"
+      }
+    ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Catalogue"] }],
-  "rules": [{ "type": "Text", "globs": ["**/*.html"], "fallthrough": true }]
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "Catalogue"
+      ]
+    },
+    {
+      "tag": "v2",
+      "new_sqlite_classes": [
+        "ShopStorage"
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "type": "Text",
+      "globs": [
+        "**/*.html"
+      ],
+      "fallthrough": true
+    }
+  ]
 }

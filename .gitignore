@@ -29,3 +29,7 @@ test-data/
 .wrangler-test-*
 *.wip
 *.sbc.json
+
+*.sbpack
+*.sqlite-wal
+*.sqlite-shm

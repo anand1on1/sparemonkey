@@ -51,3 +51,20 @@ if (
 mkdirSync("dist", { recursive: true });
 writeFileSync("dist/index.html", doc);
 console.log("Built empty application shell. No supplier database is bundled.");
+
+const sqlJs = read("node_modules/sql.js/dist/sql-wasm.js");
+const wasm = readFileSync("node_modules/sql.js/dist/sql-wasm.wasm").toString(
+  "base64",
+);
+const importer = read("worker/migration.html")
+  .replace("/*SQL_BOOT*/", () => sqlJs + "\n" + read("client/pack-live.js"))
+  .replace("WASM_BYTES", () => wasm)
+  .replace(
+    "<!-- LICENSE -->",
+    () =>
+      "<" +
+      "!--" +
+      read("node_modules/sql.js/LICENSE").replaceAll("--", "- -") +
+      "-->",
+  );
+writeFileSync("dist/migration.html", importer);

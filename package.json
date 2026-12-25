@@ -18,6 +18,7 @@
     "@fontsource-variable/plus-jakarta-sans": "6.0.0",
     "jszip": "3.10.2",
     "pdfjs-dist": "6.5.438",
+    "sql.js": "1.17.0",
     "wrangler": "4.177.0"
   }
 }
