@@ -16,8 +16,12 @@
   "devDependencies": {
     "@fontsource-variable/figtree": "6.0.0",
     "@fontsource-variable/plus-jakarta-sans": "6.0.0",
+    "esbuild": "0.28.0",
     "jszip": "3.10.2",
+    "lucide-react": "1.31.0",
     "pdfjs-dist": "6.5.438",
+    "react": "19.2.6",
+    "react-dom": "19.2.6",
     "sql.js": "1.17.0",
     "wrangler": "4.177.0"
   }

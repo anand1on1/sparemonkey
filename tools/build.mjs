@@ -68,3 +68,26 @@ const importer = read("worker/migration.html")
       "-->",
   );
 writeFileSync("dist/migration.html", importer);
+
+import { build } from "esbuild";
+const office = await build({
+  entryPoints: ["client/shop/app/store.jsx"],
+  bundle: true,
+  jsx: "automatic",
+  minify: true,
+  write: false,
+  legalComments: "eof",
+  define: { "process.env.NODE_ENV": '"production"' },
+});
+const officeCSS =
+  read("storefront/src/shop.css").replace(/url\([^)]+\)/g, "none") +
+  "\n:root{--orange:#5149ca}body{font-family:system-ui,Arial,sans-serif}main{padding-bottom:42px}";
+writeFileSync(
+  "dist/shop.html",
+  '<!doctype html><html lang="en-IN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SpareBucket • Private shop</title><style>' +
+    officeCSS +
+    '</style></head><body><div id="root"></div><script>' +
+    office.outputFiles[0].text.replaceAll(/<\/script/gi, "<\\/script") +
+    "</script></body></html>",
+);
+writeFileSync("dist/price.html", read("client/shop/price-worker.js"));

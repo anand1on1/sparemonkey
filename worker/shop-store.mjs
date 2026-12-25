@@ -271,8 +271,13 @@ export class ShopDB {
     const sets = terms.map(list).sort((a, b) => a.length - b.length);
     const first = sets.shift();
     const filters = sets.map((s) => new Set(s));
-    const out = [];
+    const out = (query.before || []).map((id) => ({ id }));
     let skip = Math.min(50000, Math.max(0, +query.page || 0)) * 12;
+    if (out.length) {
+      let len = Math.min(out.length, skip);
+      out.splice(0, len);
+      skip -= len;
+    }
     for (
       let i = 0;
       i < (first?.length ?? manifest.counts.parts) && out.length < 13;
@@ -280,12 +285,13 @@ export class ShopDB {
     ) {
       const n = first ? first[i] : i;
       if (filters.some((set) => !set.has(n))) continue;
-      if (!q && skip) {
+      if (!q && skip && !query.exclude?.size) {
         skip--;
         continue;
       }
       if (cache.size > 96) break;
       const p = row(n);
+      if (query.exclude?.has(p[0])) continue;
       const haystack = (p[3] + " " + p[2] + " " + p[9]).toUpperCase();
       if (
         numeric

@@ -1,3 +1,7 @@
+import { Commerce } from "./commerce.mjs";
+import shopPage from "../dist/shop.html";
+import priceWorker from "../dist/price.html";
+export { BuyerAPI } from "./shop-gateway.mjs";
 import migration from "../dist/migration.html";
 import { ShopDB } from "./shop-store.mjs";
 import { DurableObject } from "cloudflare:workers";
@@ -27,6 +31,59 @@ export default {
         "Private finder. Access sign-in and a permitted email are required.",
         403,
       );
+    if (path.startsWith("/shop") || path.startsWith("/sb-store/")) {
+      if (role !== "admin") return answer("Permission denied", 403);
+      if (request.method === "GET" && path === "/shop") {
+        const r = answer(shopPage, 200, "text/html");
+        r.headers.set(
+          "content-security-policy",
+          "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'",
+        );
+        return r;
+      }
+      if (request.method === "GET" && path === "/sb-store/tata-prices.js")
+        return answer(priceWorker, 200, "text/javascript");
+      const lib = {
+        "/sb-store/lib/pdf.min.mjs": "pdflib",
+        "/sb-store/lib/pdf.worker.min.mjs": "workerlib",
+        "/sb-store/lib/xlsx.js": "sheetlib",
+        "/sb-store/lib/zip.js": "ziplib",
+      }[path];
+      if (lib && request.method === "GET") {
+        const packed = page.split('id="' + lib + '">')[1].split("</script>")[0];
+        const bytes = Uint8Array.from(atob(packed), (c) => c.charCodeAt(0));
+        return new Response(
+          new Blob([bytes])
+            .stream()
+            .pipeThrough(new DecompressionStream("gzip")),
+          {
+            headers: {
+              "content-type": "text/javascript",
+              "cache-control": "private, max-age=3600",
+              "x-content-type-options": "nosniff",
+            },
+          },
+        );
+      }
+      if (path !== "/shop/api/store") return answer("Not found", 404);
+      if (
+        request.method !== "GET" &&
+        !(
+          request.method === "POST" &&
+          writeAllowed(request, role) &&
+          +request.headers.get("content-length") <= 19500000
+        )
+      )
+        return answer("Permission denied", 403);
+      const obj = env.SHOP_STAGING.get(
+        env.SHOP_STAGING.idFromName("shop-staging-v1"),
+      );
+      const res = await obj.fetch(
+        "https://storage.invalid/manager" + new URL(request.url).search,
+        { method: request.method, body: request.body },
+      );
+      return answer(await res.text(), res.status, "application/json");
+    }
     if (path === "/migration" || path === "/migration/api") {
       if (role !== "admin") return answer("Permission denied", 403);
       if (path === "/migration" && request.method === "GET") {
@@ -186,6 +243,44 @@ export class ShopStorage extends DurableObject {
     this.db = new ShopDB(ctx.storage);
   }
   async fetch(request) {
+    const url = new URL(request.url);
+    if (url.pathname === "/manager" || url.pathname === "/buyer") {
+      const admin = url.pathname === "/manager";
+      try {
+        const user = admin ? "" : request.headers.get("x-session") || "";
+        const region = request.headers.has("x-state")
+          ? decodeURIComponent(request.headers.get("x-state"))
+          : undefined;
+        const payload =
+          request.method === "POST"
+            ? await request.json()
+            : Object.fromEntries(url.searchParams);
+        if (
+          !admin &&
+          !user &&
+          (request.method !== "GET" ||
+            !["", "one", "items", "brands"].includes(payload.op || ""))
+        )
+          return Response.json({}, { status: 403 });
+        if (user && !/^[0-9a-f]{64}$/.test(user))
+          return Response.json({}, { status: 403 });
+        this.shop ??= new Commerce(this.db);
+        const result = this.shop.execute({
+          admin,
+          method: request.method,
+          payload,
+          user,
+          client: request.headers.get("x-client"),
+          region: admin ? undefined : region,
+        });
+        return Response.json(result);
+      } catch (e) {
+        return Response.json(
+          { error: e.status ? e.message : "Shop data unavailable." },
+          { status: e.status || 503 },
+        );
+      }
+    }
     try {
       if (request.method === "GET") return Response.json(this.db.status());
       if (request.method !== "POST") return Response.json({}, { status: 405 });

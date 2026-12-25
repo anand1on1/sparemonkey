@@ -73,3 +73,43 @@ test("Private conversion omits staff secrets and sessions and validates each blo
   await assert.rejects(pack(new Blob([db.export()]), sql));
   db.close();
 });
+import { Commerce } from "../worker/commerce.mjs";
+test("Only staff can view supplier settings and mutate the catalogue", () => {
+  const shop = new ShopDB(localStorageForTest());
+  shop.status = () => [
+    { ready: true, kind: "base", gen: "base" },
+    {
+      ready: true,
+      kind: "live",
+      gen: "live",
+      counts: { prices: 0, changes: 0, active: 0, shoppers: 0, tickets: 0 },
+    },
+  ];
+  shop.record = (_, k) =>
+    k === "config/0"
+      ? [[1, 3, JSON.stringify({ vendors: [{ name: "test supplier" }] })]]
+      : k === "catalogue/summary"
+        ? { starts: [] }
+        : { links: [] };
+  const store = new Commerce(shop);
+  const state = (user, admin = false) =>
+    store.execute({ method: "GET", user, admin, payload: { op: "state" } });
+  const change = (op, data, version) =>
+    store.execute({
+      method: "POST",
+      user: "a",
+      client: "test",
+      payload: { op, data, version },
+    });
+  const s = state("a");
+  assert.ok(!s.db.manager && !s.db.vendors && !s.review);
+  assert.equal(state("", true).db.vendors[0].name, "test supplier");
+  assert.throws(() => change("discount", {}, s.v), { status: 403 });
+  const res = change("region", { region: "Bihar" }, s.v);
+  assert.equal(res.db.region, "Bihar");
+  assert.throws(() => change("region", { region: "Delhi" }, s.v), {
+    status: 409,
+  });
+  assert.equal(state("a").db.region, "Bihar");
+  assert.notEqual(state("b").db.region, "Bihar");
+});

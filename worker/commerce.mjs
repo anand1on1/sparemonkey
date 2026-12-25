@@ -1,0 +1,747 @@
+import {
+  makes,
+  names,
+  brandCode,
+  norm,
+  tidy,
+  regions,
+  brandDiscount,
+  vendorNames,
+  price,
+  netPrice,
+  todayIndia,
+  enquiryRate,
+  valid,
+  defaults,
+  covers,
+} from "../client/shop/lib/common.js";
+import { manage } from "./manage.mjs";
+export function check(ok, msg = "Please check the details.", status = 400) {
+  if (!ok) throw Object.assign(Error(msg), { status });
+}
+export const str = (v, n = 120) => tidy(v).slice(0, n);
+export const uuid = () => crypto.randomUUID();
+const parse = JSON.parse,
+  enc = JSON.stringify;
+const fields = (obj, keys) =>
+  Object.fromEntries(
+    keys
+      .split(" ")
+      .filter((k) => Object.hasOwn(obj, k))
+      .map((k) => [k, obj[k]]),
+  );
+const personal = "region garage saved cart tier profile";
+const pubTicket = (t) =>
+  fields(
+    t,
+    "id status total who lines region history at message terms expires tracking reason reference",
+  );
+const profile = (a) => ({
+  name: str(a.name),
+  mobile: str(a.mobile, 15),
+  pin: str(a.pin, 6),
+  business: str(a.business),
+  address: str(a.address, 280),
+});
+export function quote(db, p, o, d) {
+  const r = db.rules.find((r) => r.id === o.rule);
+  if (
+    !r ||
+    !covers(r, db.region) ||
+    r.b !== p.b ||
+    (r.basis === "Net" && r.pn !== p.pn) ||
+    !valid(r.expires) ||
+    !valid(o.expires) ||
+    o.qty <= 0 ||
+    p.mrp !== o.base ||
+    p.cost !== o.cost ||
+    r.revision !== o.revision
+  )
+    return;
+  const rule = { ...r },
+    tier = db.tier === "Trade" ? "trade" : "retail";
+  if (d && rule[tier] <= d.off) {
+    if (!vendorNames(db, d).map(norm).includes(norm(r.vendor))) return;
+    rule[tier] = d.off;
+  }
+  const calc = price(p, rule, tier === "trade");
+  if (!(calc.sell > 0 && calc.cost > 0 && calc.margin >= db.minMargin)) return;
+  return {
+    sale: calc.sell,
+    stock: o.qty,
+    ship: o.ship,
+    dispatch: o.dispatch,
+    off: rule[tier],
+    offerId: r.id,
+    quote: calc,
+  };
+}
+const transitions = {
+  "Enquiry received": ["Checking stock", "Quote ready", "Cancelled"],
+  "Checking stock": ["Quote ready", "Cancelled"],
+  "Quote ready": ["Order placed", "Checking stock", "Cancelled", "Quote ready"],
+  "Order placed": ["Dispatched", "Cancelled"],
+  Dispatched: ["Delivered"],
+  Delivered: ["Return requested"],
+  "Return requested": ["Return approved", "Return declined"],
+  "Return approved": ["Returned"],
+  Returned: ["Refund recorded"],
+};
+function init(store) {
+  const { sql } = store;
+  sql.exec(
+    "CREATE TABLE IF NOT EXISTS shop (id INTEGER PRIMARY KEY,base TEXT,live TEXT,revision INTEGER, data TEXT)",
+  );
+  sql.exec(
+    "CREATE TABLE IF NOT EXISTS buyers (id TEXT PRIMARY KEY,rev INTEGER,data TEXT,updated INTEGER)",
+  );
+  sql.exec(
+    "CREATE TABLE IF NOT EXISTS tickets (id TEXT PRIMARY KEY,buyer TEXT,created INTEGER,data TEXT)",
+  );
+  sql.exec(
+    "CREATE INDEX IF NOT EXISTS buyer_tickets ON tickets (buyer,created DESC)",
+  );
+  sql.exec(
+    "CREATE TABLE IF NOT EXISTS edits (id TEXT,batch TEXT,data TEXT,PRIMARY KEY(id,batch))",
+  );
+  sql.exec(
+    "CREATE TABLE IF NOT EXISTS rates (batch TEXT,n INTEGER,data TEXT,PRIMARY KEY(batch,n))",
+  );
+  sql.exec(
+    "CREATE TABLE IF NOT EXISTS limits (k TEXT PRIMARY KEY,until INTEGER,n INTEGER)",
+  );
+  if (store.one("SELECT id FROM shop WHERE id=1")) return;
+  const ready = store.status().filter((s) => s.ready);
+  const base = ready.find((s) => s.kind === "base"),
+    live = ready.find((s) => s.kind === "live");
+  check(
+    base && live && ready.length === 2,
+    "Awaiting verified migration.",
+    503,
+  );
+  check(
+    live.counts.active === 0 &&
+      live.counts.prices === 0 &&
+      live.counts.changes === 0,
+    "Additional import mapping required",
+    503,
+  );
+  const [, revision, data] = store.record(live.gen, "config/0")[0];
+  for (const t of ["shoppers", "tickets"]) {
+    for (let n = 0; n < Math.ceil(live.counts[t] / 64); n++)
+      for (const row of store.record(live.gen, t + "/" + n))
+        sql.exec(
+          t === "shoppers"
+            ? "INSERT INTO buyers VALUES(?,?,?,?)"
+            : "INSERT INTO tickets VALUES(?,?,?,?)",
+          ...row,
+        );
+  }
+  sql.exec(
+    "INSERT INTO shop VALUES(1,?,?,?,?)",
+    base.gen,
+    live.gen,
+    revision,
+    data,
+  );
+}
+const cleanName = (name) => name.replace(/\s*\(SUPPLIER\b[^)]*\)/gi, "");
+export class Commerce {
+  constructor(store) {
+    this.store = store;
+    this.sql = store.sql;
+    store.storage.transactionSync(() => init(store));
+    this.containsEdits = false;
+  }
+  setup(user, admin, region) {
+    const state = this.store.one("SELECT * FROM shop WHERE id=1");
+    const buyer = user
+      ? this.store.one(
+          "SELECT * FROM buyers WHERE id=? AND updated>?",
+          user,
+          Math.floor(Date.now() / 1000) - 2592000,
+        )
+      : null;
+    this.user = user;
+    this.admin = admin;
+    this.rev = state.revision;
+    this.personalRev = buyer?.rev || 0;
+    this.version = this.rev + "/" + this.personalRev;
+    this.base = state.base;
+    this.db = {
+      ...structuredClone(defaults),
+      ...parse(state.data),
+      ...fields(parse(buyer?.data || "{}"), personal),
+    };
+    if (region !== undefined)
+      this.db.region = regions.includes(region) ? region : "";
+    if (Array.isArray(this.db.offers)) this.db.offers = {};
+    if (Array.isArray(this.db.decisions)) this.db.decisions = {};
+    this.summary = this.store.record(this.base, "catalogue/summary");
+    this.cache = new Map();
+    this.overrides = new Map();
+    const enabled = this.db.imports.filter((i) => i.enabled);
+    this.newRates = enabled.find((i) => i.prices);
+    if (this.containsEdits || this.store.one("SELECT id FROM edits LIMIT 1")) {
+      this.containsEdits = true;
+      for (const batch of [...enabled.map((i) => i.id).reverse(), "manual"]) {
+        for (const r of this.sql.exec(
+          "SELECT id,data FROM edits WHERE batch=?",
+          batch,
+        ))
+          this.overrides.set(r.id, parse(r.data));
+      }
+    }
+  }
+  getReview() {
+    const r = this.store.record(this.base, "catalogue/reviewSource");
+    r.links = [
+      ...this.db.imports
+        .filter((i) => i.enabled)
+        .flatMap((i) => i.references || []),
+      ...r.links,
+    ];
+    return r;
+  }
+  snapshot() {
+    const db = this.admin ? { ...this.db } : fields(this.db, personal);
+    const tickets = this.admin
+      ? this.sql.exec(
+          "SELECT data FROM tickets ORDER BY created DESC LIMIT 500",
+        )
+      : this.sql.exec(
+          "SELECT data FROM tickets WHERE buyer=? ORDER BY created DESC LIMIT 100",
+          this.user,
+        );
+    db.manager = this.admin;
+    db.tickets = Array.from(tickets, (r) =>
+      this.admin ? parse(r.data) : pubTicket(parse(r.data)),
+    );
+    return {
+      db,
+      v: this.version,
+      ...(this.admin ? { review: this.getReview() } : {}),
+    };
+  }
+  basePart(id) {
+    const { starts } = this.summary;
+    let lo = 0,
+      hi = starts.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (starts[mid] <= id) lo = mid + 1;
+      else hi = mid;
+    }
+    if (!lo) return null;
+    const n = lo - 1;
+    if (!this.cache.has(n))
+      this.cache.set(n, this.store.record(this.base, "parts/" + n));
+    const row = this.cache.get(n).find((p) => p[0] === id);
+    if (!row) return null;
+    const [
+      ,
+      b,
+      pn,
+      name,
+      cat,
+      mrp,
+      cost,
+      vehicle,
+      ,
+      extra,
+      moq,
+      source,
+      other,
+      fit,
+    ] = row;
+    return {
+      id,
+      b,
+      pn,
+      name,
+      cat,
+      mrp: mrp / 100,
+      cost: cost / 100,
+      vehicle,
+      extra,
+      moq,
+      row: source,
+      ...parse(other || "{}"),
+      fit: parse(fit || "[]"),
+    };
+  }
+  raw(id) {
+    return this.overrides.get(id) || this.basePart(id);
+  }
+  part(id, privateFields = false, full = false) {
+    const p0 = this.raw(id);
+    if (!p0 || (p0.hidden && !privateFields)) return null;
+    const p = { ...p0 };
+    if (this.newRates && p.b === "T") {
+      const a = this.store.one(
+        "SELECT data FROM rates WHERE batch=? AND n=?",
+        this.newRates.id,
+        rateBucket(p.pn),
+      );
+      if (a) {
+        const values = parse(a.data)[p.pn];
+        if (Array.isArray(values)) [p.mrp, p.cost] = values;
+      }
+    }
+    const d = brandDiscount(this.db, p.b),
+      rate = enquiryRate(this.db, p.b);
+    const stock = (this.db.offers[id] || [])
+      .map((o) => quote(this.db, p, o, d))
+      .filter(Boolean)
+      .sort((a, b) => a.sale + a.ship - b.sale - b.ship)[0];
+    if (stock) Object.assign(p, stock);
+    if (d && d.off >= Math.max(stock?.off || 0, rate)) {
+      p.discount = d.off;
+      p.discountId = d.id;
+      if (!stock) p.onRequest = d.off;
+    } else if (rate > (stock?.off || 0)) p.onRequest = rate;
+    if (p.onRequest && p.mrp) p.estimate = netPrice(p.mrp, p.onRequest);
+    if (full) {
+      p.links = [];
+      for (const l of this.getReview().links) {
+        if (this.db.decisions[l.slice(0, 3).join("|")] !== "Approved") continue;
+        if (p.b === "T" && l[1] === p.pn) p.links.push({ b: l[0], pn: l[2] });
+        if (names(p.b) === l[0] && p.pn === l[2])
+          p.links.push({ b: names("T"), pn: l[1] });
+      }
+    }
+    if (privateFields) return p;
+    p.name = cleanName(p.name);
+    return fields(
+      p,
+      "id b pn name cat mrp vehicle models moq sale stock ship dispatch off discount onRequest estimate" +
+        (full ? " links" : ""),
+    );
+  }
+  brands() {
+    const counts = { ...this.summary.brands },
+      vehicles = { ...this.summary.vehicles };
+    for (const [id, p] of this.overrides) {
+      const old = this.basePart(id);
+      if (old) {
+        counts[old.b]--;
+        if (old.vehicle) vehicles[old.vehicle]--;
+      }
+      if (!p.hidden) {
+        counts[p.b] = (counts[p.b] || 0) + 1;
+        for (const v of new Set([p.vehicle, ...(p.models || [])]))
+          if (v) vehicles[v] = (vehicles[v] || 0) + 1;
+      }
+    }
+    const list = [];
+    for (const b of new Set([
+      ...Object.keys(counts),
+      ...this.db.brands,
+      ...this.db.discounts.map((x) => x.b),
+    ])) {
+      const discount = brandDiscount(this.db, b)?.off || 0,
+        rate = enquiryRate(this.db, b);
+      if (!discount && !counts[b] && !this.admin) continue;
+      list.push({
+        b,
+        discount,
+        onRequest: rate > discount,
+        off: Math.max(discount, rate),
+      });
+    }
+    return {
+      counts,
+      vehicles: Object.entries(vehicles).filter(([, n]) => n > 0),
+      list: list.sort((a, b) => b.off - a.off),
+      region: this.db.region,
+    };
+  }
+  search(p) {
+    let { brand = "", vehicle = "", cat = "" } = p,
+      q = str(p.q, 90)
+        .toUpperCase()
+        .replace(/^(?:OEM|PART NUMBER|PART NO\.?|P\/N)\s*[:#-]?\s+/, "")
+        .replace(/BHARAT[ -]BENZ/g, "BHARATBENZ")
+        .replace(/ALTERANTOR/g, "ALTERNATOR");
+    const tokens = q.split(/\s+/).filter(Boolean),
+      words = [];
+    for (let word of tokens) {
+      const b = {
+        TATA: "T",
+        BHARATBENZ: "B",
+        SETCO: "S",
+        LIPE: "S",
+        FLEETGUARD: "F",
+        FG: "F",
+        WABCO: "W",
+      }[word];
+      if (b && !brand) {
+        brand = b;
+        continue;
+      }
+      if (Object.hasOwn(this.summary.vehicles, word) && !vehicle) {
+        vehicle = word;
+        continue;
+      }
+      if (["SPARE", "PARTS", "PART", "FOR", "MOTORS"].includes(word)) continue;
+      words.push(
+        word.replace(/^(FILTER|BRAKE|SHOCK|PISTON|ALTERNATOR|PLATE)S$/, "$1"),
+      );
+    }
+    q = words.join(" ");
+    const front = new Set();
+    const match = (p) =>
+      p &&
+      (this.admin || !p.hidden) &&
+      (!brand || brand === p.b) &&
+      (cat === "" || p.cat === +cat) &&
+      (!vehicle || p.vehicle === vehicle || p.models?.includes(vehicle));
+    if (/\d/.test(q)) {
+      const code = norm(q);
+      for (const b of [
+        ...Object.keys(this.summary.brands),
+        ...this.db.brands,
+      ]) {
+        const id = b + "~" + q;
+        if (match(this.raw(id))) front.add(id);
+      }
+      for (const edge of this.getReview().links) {
+        if (this.db.decisions[edge.slice(0, 3).join("|")] !== "Approved")
+          continue;
+        const id =
+          norm(edge[2]) === code
+            ? "T~" + edge[1]
+            : norm(edge[1]) === code
+              ? brandCode(edge[0]) + "~" + edge[2]
+              : "";
+        if (id && match(this.raw(id))) front.add(id);
+      }
+    }
+    for (const [id, p] of this.overrides)
+      if (match(p) && words.every((w) => norm(p.pn + p.name).includes(norm(w))))
+        front.add(id);
+    const page = Math.min(50000, Math.max(0, Math.floor(+p.page || 0)));
+    const ids = this.store.find(this.base, {
+      q,
+      brand,
+      vehicle,
+      cat,
+      page,
+      exclude: new Set([...front, ...this.overrides.keys()]),
+      before: [...front],
+    });
+    return {
+      list: ids.list.map((r) => this.part(r.id, this.admin)).filter(Boolean),
+      more: ids.more,
+    };
+  }
+  read(p) {
+    switch (p.op || "") {
+      case "state":
+        return this.snapshot();
+      case "version":
+        return { v: this.version, day: todayIndia() };
+      case "brands":
+        return this.brands();
+      case "one":
+        return { item: this.part(str(p.id, 150), this.admin, true) };
+      case "items":
+        return {
+          list: String(p.ids || "")
+            .split("|")
+            .filter(Boolean)
+            .slice(0, 100)
+            .map((id) => this.part(id, this.admin))
+            .filter(Boolean),
+        };
+      case "":
+        return this.search(p);
+      default:
+        check(false, "Unknown operation.", 404);
+    }
+  }
+
+  submit(a) {
+    const db = this.db,
+      who = profile(a),
+      order = a.mode === "order";
+    check(
+      who.name &&
+        /^[6-9]\d{9}$/.test(who.mobile) &&
+        /^[1-9]\d{5}$/.test(who.pin),
+      "Check your name, mobile and PIN.",
+    );
+    check(
+      a.region === db.region &&
+        (order || a.mode === "enquiry") &&
+        Array.isArray(a.lines) &&
+        a.lines.length &&
+        a.lines.length <= 100,
+    );
+    const lines = [],
+      routing = [],
+      reservations = [];
+    let total = 0;
+    for (const entry of a.lines) {
+      const id = str(entry.id, 150),
+        qty = +entry.qty;
+      check(Number.isInteger(qty) && qty > 0 && qty < 1000);
+      const p = id ? this.part(id, true) : null,
+        pn = p?.pn || str(entry.pn, 80);
+      check(pn && (!id || (p && !p.hidden)), "Part unavailable.");
+      const line = {
+        id,
+        pn,
+        b: p?.b || "",
+        vehicle: p?.vehicle || "",
+        name: cleanName(p?.name || "Part identification"),
+        qty,
+      };
+      if (p?.discountId) {
+        const d = db.discounts.find((d) => d.id === p.discountId);
+        routing.push({
+          line: lines.length,
+          discountId: d.id,
+          off: d.off,
+          brand: d.b,
+          vendors: vendorNames(db, d),
+        });
+        Object.assign(line, {
+          discount: p.discount,
+          unit: netPrice(p.mrp, p.discount),
+        });
+      }
+      if (order) {
+        check(
+          who.address &&
+            p?.sale > 0 &&
+            p.stock >= qty &&
+            entry.sale === p.sale &&
+            entry.ship === p.ship,
+          "Verify price, stock and delivery address.",
+        );
+        const stock = db.offers[id].find((o) => o.rule === p.offerId);
+        stock.qty -= qty;
+        reservations.push({
+          id,
+          qty,
+          batch: stock.batch,
+          rule: stock.rule,
+          revision: stock.revision,
+        });
+        Object.assign(line, { sale: p.sale, ship: p.ship });
+        total += qty * p.sale + p.ship;
+      } else if (p?.onRequest) line.onRequest = p.onRequest;
+      lines.push(line);
+    }
+    if (a.fromCart)
+      db.cart = db.cart.filter((c) => !lines.some((l) => l.id === c.id));
+    db.profile = who;
+    const at = Date.now(),
+      id = "SB-" + uuid().replaceAll("-", "").slice(0, 14).toUpperCase(),
+      status = order ? "Order placed" : "Enquiry received";
+    const ticket = {
+      id,
+      status,
+      total: Math.round(total * 100) / 100,
+      who,
+      lines,
+      region: db.region,
+      routing,
+      reservations,
+      history: [[status, at]],
+      at,
+      message: str(a.message, 600),
+    };
+    this.sql.exec(
+      "INSERT INTO tickets VALUES(?,?,?,?)",
+      id,
+      this.user,
+      at,
+      enc(ticket),
+    );
+  }
+  update(a) {
+    const record = this.store.one(
+      "SELECT * FROM tickets WHERE id=?",
+      str(a.id),
+    );
+    check(
+      record && (this.admin || record.buyer === this.user),
+      "Request unavailable.",
+      404,
+    );
+    const t = parse(record.data),
+      old = t.status,
+      next = a.status;
+    check(
+      transitions[old]?.includes(next),
+      "Refresh the request to see its current status.",
+    );
+    check(
+      this.admin ||
+        ["Order placed", "Cancelled", "Return requested"].includes(next) ||
+        (old === "Quote ready" && next === "Checking stock"),
+      "Access denied.",
+      403,
+    );
+    if (this.admin && ["Checking stock", "Quote ready"].includes(next)) {
+      const assigned = [];
+      for (const group of t.routing || []) {
+        const vendor = str(
+          a["vendor_" + group.discountId] || a.vendor || group.assigned,
+        );
+        check(group.vendors.includes(vendor), "Select an assigned vendor.");
+        assigned.push(vendor);
+        group.assigned = vendor;
+      }
+      t.vendor = assigned.length
+        ? [...new Set(assigned)].join(", ")
+        : str(a.vendor);
+      check(t.vendor, "Choose a vendor.");
+      if (next === "Checking stock") t.notes = str(a.notes, 300);
+      else {
+        const total = +a.total,
+          cost = +a.cost,
+          terms = str(a.terms, 500);
+        check(
+          cost > 0 &&
+            total > 0 &&
+            total < 1e9 &&
+            (100 * (total - cost)) / total >= this.db.minMargin &&
+            terms &&
+            valid(a.expires),
+          "Check the minimum margin, amount, expiry and terms.",
+        );
+        Object.assign(t, { total, cost, terms, expires: a.expires });
+      }
+    }
+    if (next === "Order placed") {
+      check(valid(t.expires) && str(a.address), "Check expiry and address.");
+      t.who.address = str(a.address, 280);
+    }
+    const field = {
+      Dispatched: "tracking",
+      "Return requested": "reason",
+      "Refund recorded": "reference",
+    }[next];
+    if (field) {
+      t[field] = str(a[field], 300);
+      check(t[field]);
+    }
+    if (next === "Cancelled" && old === "Order placed")
+      for (const l of t.reservations || []) {
+        const o = this.db.offers[l.id]?.find((o) => o.batch === l.batch);
+        if (o) o.qty += l.qty;
+      }
+    t.status = next;
+    t.history.push([next, Date.now()]);
+    this.sql.exec("UPDATE tickets SET data=? WHERE id=?", enc(t), t.id);
+  }
+  write({ op, data: a, version }, client) {
+    check(a && typeof a === "object" && typeof op === "string");
+    check(this.user || this.admin, "Invalid session.", 403);
+    const db = this.db;
+    const global = this.admin || ["create", "update"].includes(op);
+    check(
+      version === this.version ||
+        (!global && String(version).split("/")[1] === String(this.personalRev)),
+      "The shop changed. Refresh and try again.",
+      409,
+    );
+    if (!this.admin) {
+      const now = Math.floor(Date.now() / 1000),
+        key = client + ":" + (op === "create" ? "create" : "write");
+      this.sql.exec("DELETE FROM limits WHERE until<?", now);
+      this.sql.exec(
+        "INSERT INTO limits VALUES(?,?,1) ON CONFLICT(k) DO UPDATE SET n=n+1",
+        key,
+        now + 300,
+      );
+      check(
+        this.store.one("SELECT n FROM limits WHERE k=?", key).n <=
+          (op === "create" ? 40 : 450),
+        "Please wait before trying again.",
+        429,
+      );
+    }
+    if (op === "update") this.update(a);
+    else if (op === "create" && !this.admin) this.submit(a);
+    else if (op === "region") {
+      check(!a.region || regions.includes(a.region));
+      db.region = a.region || "";
+    } else if (op === "profile") db.profile = profile(a);
+    else if (op === "garage") {
+      const model = str(a.model);
+      check(model);
+      db.garage = db.garage.includes(model)
+        ? db.garage.filter((m) => m !== model)
+        : [model, ...db.garage].slice(0, 100);
+    } else if (["save", "cart"].includes(op)) {
+      const k = op === "save" ? "saved" : "cart",
+        id = str(a.id, 150),
+        had = db[k].some((p) => p.id === id);
+      db[k] = db[k].filter((p) => p.id !== id);
+      if (k === "cart" ? +a.qty > 0 : !had) {
+        const p = this.part(id);
+        check(p && db[k].length < 100, "Part unavailable or list full.");
+        db[k].unshift({
+          ...fields(p, "id b pn name cat vehicle"),
+          qty: Math.min(999, Math.max(1, Math.floor(+a.qty || 1))),
+        });
+      }
+    } else {
+      check(this.admin, "Access denied.", 403);
+      manage(this, op, a);
+    }
+    if (this.user) {
+      this.sql.exec(
+        "INSERT OR REPLACE INTO buyers VALUES(?,?,?,?)",
+        this.user,
+        ++this.personalRev,
+        enc(fields(db, personal)),
+        Math.floor(Date.now() / 1000),
+      );
+    }
+    if (global) {
+      const state = { ...db };
+      for (const key of [...personal.split(" "), "tickets", "manager"])
+        delete state[key];
+      if (this.admin) state.tier = db.tier;
+      else {
+        const prev = parse(
+          this.store.one("SELECT data FROM shop WHERE id=1").data,
+        );
+        if (prev.tier) state.tier = prev.tier;
+      }
+      check(
+        enc(state).length < 1200000,
+        "Configuration too large. Split this upload.",
+      );
+      this.sql.exec(
+        "UPDATE shop SET revision=?, data=? WHERE id=1",
+        ++this.rev,
+        enc(state),
+      );
+    }
+    this.version = this.rev + "/" + this.personalRev;
+    return this.snapshot();
+  }
+  execute({ method, payload, user, client, admin = false, region }) {
+    this.setup(user, admin, region);
+    if (method === "GET") return this.read(payload);
+    if (method === "DELETE" && !admin && user) {
+      this.sql.exec("DELETE FROM buyers WHERE id=?", user);
+      return { cleared: true };
+    }
+    check(method === "POST");
+    return this.store.storage.transactionSync(() =>
+      this.write(payload, client),
+    );
+  }
+}
+export function rateBucket(q) {
+  let n = 0;
+  for (const x of q) n = (n * 31 + x.charCodeAt(0)) % 1024;
+  return n;
+}
