@@ -435,8 +435,41 @@ export class Commerce {
       more: ids.more,
     };
   }
+  sitemap(page) {
+    const width = 32,
+      widthExtra = width * this.summary.size,
+      basePages = Math.ceil(this.summary.starts.length / width);
+    const extra = Array.from(this.overrides)
+      .filter(([id, p]) => !p.hidden && !this.basePart(id))
+      .map(([id]) => id)
+      .sort();
+    const pages = basePages + Math.ceil(extra.length / widthExtra),
+      ids = [];
+    if (Number.isInteger(page) && page > 0 && page <= pages) {
+      if (page <= basePages) {
+        for (
+          let n = (page - 1) * width;
+          n < Math.min(page * width, this.summary.starts.length);
+          n++
+        ) {
+          for (const [id] of this.store.record(this.base, "parts/" + n)) {
+            if (!this.overrides.get(id)?.hidden) ids.push(id);
+          }
+        }
+      } else
+        ids.push(
+          ...extra.slice(
+            (page - basePages - 1) * widthExtra,
+            (page - basePages) * widthExtra,
+          ),
+        );
+    }
+    return { pages, ids };
+  }
   read(p) {
     switch (p.op || "") {
+      case "map":
+        return this.sitemap(+p.page);
       case "state":
         return this.snapshot();
       case "version":

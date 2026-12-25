@@ -51,7 +51,16 @@ import {
   productTitle,
   regions,
 } from "./common.js";
-import { get, LIVE, featured, stats } from "./catalogue.js";
+import { date, valid } from "../../client/shop/lib/common.js";
+import {
+  production,
+  setDelivery,
+  session,
+  get,
+  LIVE,
+  featured,
+  stats,
+} from "./catalogue.js";
 import credits from "./credits.json";
 import { PageFoot, SbReading } from "./journal.jsx";
 import { Workshop } from "./workshop.jsx";
@@ -390,14 +399,14 @@ function Header() {
                 <>
                   <button onClick={() => action(() => open("profile"))}>
                     <UserRound />
-                    Preview help
+                    {production ? "Delivery details" : "Preview help"}
                   </button>
                   <button onClick={() => action(() => go("requests"))}>
                     <ClipboardList />
                     Orders &amp; enquiries
                   </button>
                   <button onClick={() => action(() => open("reset"))}>
-                    Clear preview data
+                    {production ? "Clear buyer session" : "Clear preview data"}
                   </button>
                 </>
               )}
@@ -1625,7 +1634,7 @@ function Detail({ initial }) {
           </div>
           <div className="detailLocation">
             <MapPin size={17} />
-            {db.region || "All India"} · <Delivery compact />
+            <Delivery compact />
           </div>
           {p.discount ? (
             <div className="costrow">
@@ -1911,6 +1920,449 @@ function Garage() {
   );
 }
 
+const form = (e) => {
+  e.preventDefault();
+  return Object.fromEntries(new FormData(e.currentTarget));
+};
+function Profile({ checkout = false, delivery = false }) {
+  const { db } = useShop(),
+    p = db.profile || {};
+  return (
+    <div className="fields">
+      <Field title="Full name" name="name" defaultValue={p.name} required />
+      <Field
+        title="Mobile number"
+        name="mobile"
+        inputMode="tel"
+        placeholder="10 digits"
+        pattern="[6-9][0-9]{9}"
+        defaultValue={p.mobile}
+        required
+      />
+      <Field
+        title="Delivery PIN code"
+        name="pin"
+        pattern="[1-9][0-9]{5}"
+        inputMode="numeric"
+        defaultValue={p.pin}
+        required
+      />
+      <Field
+        title="Company (optional)"
+        name="business"
+        defaultValue={p.business}
+      />
+      {(!checkout || delivery) && (
+        <label className="field span">
+          Delivery address
+          <textarea
+            name="address"
+            required={delivery}
+            defaultValue={p.address}
+          />
+        </label>
+      )}
+    </div>
+  );
+}
+function Checkout({ lines, mode = "enquiry", fromCart = false }) {
+  const { db, post, go, busy } = useShop(),
+    order = mode === "order";
+  return (
+    <form
+      className="stack"
+      onSubmit={async (e) => {
+        const a = form(e);
+        if (
+          await post(
+            "create",
+            {
+              ...a,
+              region: db.region,
+              mode,
+              fromCart,
+              lines: lines.map((l) => ({
+                pn: l.pn,
+                id: l.id,
+                qty: l.qty,
+                ship: l.ship,
+                sale: l.sale,
+              })),
+            },
+            order ? "Order recorded" : "Enquiry submitted",
+          )
+        )
+          go("requests");
+      }}
+    >
+      <div className="roll">
+        {lines.map((l, i) => (
+          <div className="record between" key={i}>
+            <div>
+              <b>{l.name ? productTitle(l) : l.pn}</b>
+              <small>
+                {l.name && l.pn} · Qty {l.qty}
+                {l.discount
+                  ? " · " +
+                    l.discount +
+                    "% off" +
+                    (l.mrp ? " · " + money((l.sale || l.estimate) * l.qty) : "")
+                  : !order && l.onRequest
+                    ? " · Enquiry rate up to " + l.onRequest + "% off"
+                    : ""}
+              </small>
+            </div>
+            {order && money(l.sale * l.qty + l.ship)}
+          </div>
+        ))}
+      </div>
+      {!order &&
+        lines.every((l) => l.estimate || l.sale) &&
+        lines.some((l) => l.discount) && (
+          <div className="between">
+            <b>Discounted subtotal</b>
+            <h3>
+              {money(
+                lines.reduce((s, l) => s + (l.sale || l.estimate) * l.qty, 0),
+              )}
+            </h3>
+          </div>
+        )}
+      {order && (
+        <div className="between">
+          <b>Total including freight</b>
+          <h3>
+            {money(lines.reduce((s, l) => s + l.sale * l.qty + l.ship, 0))}
+          </h3>
+        </div>
+      )}
+      <div className="line">
+        <MapPin size={18} /> {db.region || "All India · Nationwide offers only"}
+      </div>
+      <Profile checkout delivery={order} />
+      <Field title="Vehicle details or instructions">
+        <textarea
+          name="message"
+          placeholder="Variant, chassis details or preferred delivery date"
+        />
+      </Field>
+      <div className="notice">
+        {order
+          ? "Stock will be reserved. The parts desk will contact you to arrange payment and dispatch."
+          : "SpareBucket will use your details to confirm the part, price and delivery. No payment is taken here."}
+      </div>
+      <button className="btn primary" disabled={busy}>
+        {order ? "Place order" : "Send enquiry"}
+      </button>
+    </form>
+  );
+}
+function Bulk({ q = "" }) {
+  const { open, busy } = useShop();
+  const [text, write] = useS(q),
+    [err, fail] = useS(""),
+    [loading, wait] = useS(false);
+  return (
+    <div className="stack">
+      <Delivery />
+      <p>Enter one part number per line. Add a comma and quantity if needed.</p>
+      <label className="drop">
+        <FileUp />
+        <b>{loading ? "Reading file…" : "Choose a parts list"}</b>
+        <small>Excel, CSV, PDF or text</small>
+        <input
+          type="file"
+          hidden
+          accept=".xlsx,.xls,.csv,.pdf,.txt"
+          onChange={async (e) => {
+            const f = e.target.files[0];
+            if (!f) return;
+            wait(true);
+            try {
+              const { readList } = await import(
+                "../../client/shop/app/read.js"
+              );
+              write(await readList(f));
+              fail("");
+            } catch (e) {
+              fail(e.message);
+            } finally {
+              wait(false);
+            }
+          }}
+        />
+      </label>
+      <textarea
+        aria-label="Part numbers and quantities"
+        rows={7}
+        placeholder={"257654509909, 2\n278609139908, 1"}
+        value={text}
+        onChange={(e) => write(e.target.value)}
+      />
+      {err && <p className="red">{err}</p>}
+      <button
+        className="btn primary"
+        disabled={!text.trim() || loading || busy}
+        onClick={() => {
+          const lines = text
+            .split("\n")
+            .filter((t) => t.trim())
+            .map((t) => {
+              let m = t.trim().match(/^(.*?)(?:[,\t]\s*(\d+))?$/);
+              return { pn: tidy(m[1]), qty: +m[2] || 1 };
+            });
+          if (lines.length > 100)
+            return fail("Use 100 lines or fewer per enquiry.");
+          open("checkout", { lines });
+        }}
+      >
+        Review enquiry
+      </button>
+    </div>
+  );
+}
+function Tickets() {
+  const { db, post, open } = useShop();
+  const [find, q] = useS(""),
+    [sel, set] = useS("");
+  const list = db.tickets.filter((t) =>
+    JSON.stringify([t.id, t.who, t.status, t.lines])
+      .toLowerCase()
+      .includes(find.toLowerCase()),
+  );
+  const action = (t, status, args = {}) =>
+    post("update", { id: t.id, status, ...args }, status);
+  return (
+    <div className="stack">
+      {
+        <>
+          <div className="crumb">
+            <a href={sbRoot + "/"}>Home</a>
+            <ChevronRight /> My enquiries
+          </div>
+          <h1>Enquiries & orders</h1>
+          <p>
+            Requests made in this browser appear here. Save your enquiry number
+            before clearing cookies.
+          </p>
+        </>
+      }
+      {db.tickets.length > 0 && (
+        <input
+          className="input"
+          placeholder="Search by enquiry ID, number or status"
+          value={find}
+          onChange={(e) => q(e.target.value)}
+        />
+      )}
+      {list.length === 0 && (
+        <Empty
+          icon={ClipboardList}
+          title={find ? "No results" : "No enquiries yet"}
+          sub={"Request a quote on any part to follow its progress here."}
+        >
+          <button className="btn dark" onClick={() => open("bulk")}>
+            New enquiry
+          </button>
+        </Empty>
+      )}
+      {list.map((t) => {
+        const expanded = sel ? sel === t.id : t === list[0],
+          st = t.status;
+        return (
+          <div key={t.id} className="sheet">
+            <button
+              className="ticket between"
+              onClick={() => set(expanded ? "closed" : t.id)}
+            >
+              <div>
+                <b>{t.id}</b>
+                <small>
+                  {date(t.at)} · {t.lines.length}{" "}
+                  {t.lines.length === 1 ? "item" : "items"}
+                </small>
+              </div>
+              <span className="tag">{st}</span>
+              <ChevronDown size={18} />
+            </button>
+            {expanded && (
+              <div className="stack">
+                {t.lines.map((l, i) => (
+                  <div key={i} className="between record">
+                    <div>
+                      {productTitle(l)}
+                      <small>
+                        {names(l.b)} {l.pn}
+                        {l.discount
+                          ? " · " +
+                            l.discount +
+                            "% off" +
+                            (l.unit ? " · " + money(l.unit) + " per unit" : "")
+                          : l.onRequest
+                            ? " · Enquiry rate up to " + l.onRequest + "% off"
+                            : ""}
+                      </small>
+                    </div>
+                    <b>× {l.qty}</b>
+                  </div>
+                ))}
+                <div>
+                  {t.who.name} · {t.who.mobile} · {t.who.pin}{" "}
+                  {t.region ? " · " + t.region : ""}
+                  <small>
+                    {t.who.address} {t.message}
+                  </small>
+                </div>
+                {t.total > 0 && (
+                  <div className="notice">
+                    <b>{money(t.total)} including freight</b> {t.terms}{" "}
+                    {t.expires && " · Valid through " + t.expires}
+                  </div>
+                )}
+                {t.tracking && <p>Tracking · {t.tracking}</p>}
+                {t.reason && <p>Return reason · {t.reason}</p>}
+                {t.reference && <p>Refund reference · {t.reference}</p>}
+                <small>
+                  {t.history
+                    .map(([s, t]) => s + " (" + date(t) + ")")
+                    .join("  /  ")}
+                </small>
+                <div className="line wrapline">
+                  {st === "Quote ready" &&
+                    (valid(t.expires) ? (
+                      <button
+                        className="btn primary"
+                        onClick={() =>
+                          open("reply", { t, status: "Order placed" })
+                        }
+                      >
+                        Accept quote
+                      </button>
+                    ) : (
+                      <button
+                        className="btn dark"
+                        onClick={() => action(t, "Checking stock")}
+                      >
+                        Request fresh quote
+                      </button>
+                    ))}
+                  {st === "Delivered" && (
+                    <button
+                      className="btn outline"
+                      onClick={() =>
+                        open("reply", { t, status: "Return requested" })
+                      }
+                    >
+                      Request return
+                    </button>
+                  )}
+                  {[
+                    "Order placed",
+                    "Quote ready",
+                    "Enquiry received",
+                    "Checking stock",
+                  ].includes(st) && (
+                    <button
+                      className="btn outline"
+                      onClick={() =>
+                        confirm("Cancel " + t.id + "?") &&
+                        action(t, "Cancelled")
+                      }
+                    >
+                      Cancel
+                    </button>
+                  )}
+                  <button
+                    className="btn outline"
+                    onClick={() =>
+                      open("bulk", {
+                        q: t.lines.map((l) => l.pn + ", " + l.qty).join("\n"),
+                      })
+                    }
+                  >
+                    Enquire again
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+function Reply({ t, status }) {
+  const { db, post, close } = useShop();
+  return (
+    <form
+      className="stack"
+      onSubmit={async (e) => {
+        if (await post("update", { ...form(e), status, id: t.id }, status))
+          close();
+      }}
+    >
+      <p>
+        {t.id} · {t.who.name}
+      </p>
+      {status === "Order placed" && (
+        <>
+          <p>
+            Confirm your order for {money(t.total)}. No payment will be
+            collected.
+          </p>
+          <Field
+            title="Address"
+            name="address"
+            defaultValue={t.who.address}
+            required
+          />
+        </>
+      )}
+      {status === "Return requested" && (
+        <Field title="Reason for return" name="reason" required />
+      )}{" "}
+      <button className="btn primary">Confirm</button>
+    </form>
+  );
+}
+
+function Account() {
+  const { post, busy, close } = useShop();
+  return (
+    <form
+      className="stack"
+      onSubmit={async (e) => {
+        if (await post("profile", form(e), "Delivery details saved")) close();
+      }}
+    >
+      <Profile />
+      <a href="/privacy">How we use your details</a>
+      <button className="btn primary" disabled={busy}>
+        Save details
+      </button>
+    </form>
+  );
+}
+function Privacy() {
+  return (
+    <section className="sheet stack">
+      <h1>How we use your details</h1>
+      <p>
+        A cookie links this browser to your state, garage, saved parts, cart and
+        requests for up to 30 days. We use your name, mobile number, PIN, notes
+        and delivery address to check compatibility, prepare a quote and arrange
+        delivery.
+      </p>
+      <p>
+        On a shared device, save your reference number and clear your session.
+        Submitted enquiries and orders stay with the parts desk. Payments,
+        supplier coordination and shipping are arranged separately.
+      </p>
+      <a href="/">Return to SpareBucket</a>
+    </section>
+  );
+}
+
 function Handoff({ lines = [], q = "" }) {
   const { db, notify } = useShop();
   const [text, edit] = useS(() =>
@@ -1981,6 +2433,35 @@ function Help() {
   );
 }
 function Clear() {
+  const { notify } = useShop();
+  if (production)
+    return (
+      <div className="stack">
+        <p>
+          Save your reference numbers first. This browser will lose access to
+          saved parts, the cart, and previous enquiries. The parts desk keeps
+          submitted requests.
+        </p>
+        <button
+          className="btn primary"
+          onClick={async () => {
+            try {
+              await session("forget");
+              for (const k of ["sb-state", "sb-car", "sb-lang", "sb-view"])
+                localStorage.removeItem(k);
+              for (const k of ["sb-read", "sb-recent", "sb-compare"])
+                sessionStorage.removeItem(k);
+              location.assign("/");
+            } catch (e) {
+              notify(e.message);
+            }
+          }}
+        >
+          Clear this session
+        </button>
+      </div>
+    );
+
   return (
     <div className="stack">
       <p>
@@ -1997,7 +2478,7 @@ function Clear() {
           location.assign("/");
         }}
       >
-        Clear preview data
+        {production ? "Clear buyer session" : "Clear preview data"}
       </button>
     </div>
   );
@@ -2015,20 +2496,24 @@ function Product({ id }) {
     };
   }, [id, v]);
   if (!data) return <p className="loading">Finding part…</p>;
+  if (data.unavailable)
+    return <p>Product unavailable. Please reload shortly.</p>;
   if (!data.item)
     return (
       <Empty title="Part unavailable here">
-        <a className="link" href={LIVE + url(id)}>
-          Check the live shop ↗
+        <a className="link" href={production ? "/" : LIVE + url(id)}>
+          {production ? "Return to the catalogue" : "Check the live shop ↗"}
         </a>
       </Empty>
     );
   return (
     <>
       <Detail initial={data.item} />
-      <a className="link" href={LIVE + url(id)}>
-        Check local offers on SpareBucket ↗
-      </a>
+      {!production && (
+        <a className="link" href={LIVE + url(id)}>
+          Check local offers on SpareBucket ↗
+        </a>
+      )}
     </>
   );
 }
@@ -2044,10 +2529,14 @@ const dialogs = {
   credits: ["Photo credits", PhotoCredits],
   garage: ["My garage", Garage],
   cart: ["Your cart", Cart],
-  bulk: ["Bulk enquiry", Handoff],
-  checkout: ["Review your request", Handoff],
-  profile: ["About the preview", Help],
-  reset: ["Clear preview data", Clear],
+  bulk: ["Bulk enquiry", production ? Bulk : Handoff],
+  checkout: ["Review your request", production ? Checkout : Handoff],
+  profile: [
+    production ? "Delivery details" : "About the preview",
+    production ? Account : Help,
+  ],
+  reset: [production ? "Clear buyer session" : "Clear preview data", Clear],
+  reply: ["Update request", Reply],
   workshop: ["Workshop job card", Workshop],
 };
 function Store() {
@@ -2055,13 +2544,57 @@ function Store() {
     [params, setParams] = useS({}),
     [veh, vehicle] = useS(""),
     [modal, dialog] = useS(null),
-    [db, put] = useS(state),
+    [db, put] = useS(() => {
+      const init = production ? defaults : state();
+      setDelivery(init.region);
+      return init;
+    }),
+    [version, revision] = useS(""),
+    [sessionError, failSession] = useS(""),
+    [busy, setBusy] = useS(false),
     [toast, msg] = useS(""),
     [info, updateInfo] = useS(stats),
     [market, setMarket] = useS(null),
     [parts, show] = useS(featured),
     [hi, setHi] = useS(false);
-  const v = db.region;
+  const v = db.region + version;
+  const lock = useRef(false);
+  const accept = (r) => {
+    put(r.db);
+    revision(r.v);
+    failSession("");
+  };
+  useE(() => {
+    if (production)
+      session()
+        .then(accept)
+        .catch(() =>
+          failSession("Your session is unavailable. Reload to try again."),
+        );
+  }, []);
+  async function mutate(op, data, feedback) {
+    if (lock.current || !version) return false;
+    lock.current = true;
+    setBusy(true);
+    try {
+      const r = await session(op, data, version);
+      accept(r);
+      if (feedback) notify(feedback);
+      return true;
+    } catch (e) {
+      if (e.status === 409) {
+        try {
+          accept(await session());
+        } catch {}
+        close();
+      }
+      notify(e.message);
+      return false;
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
 
   const [compare, saveCompare] = useS([]);
   useE(() => {
@@ -2097,7 +2630,8 @@ function Store() {
     open = (key, extra = {}) => dialog({ key, extra });
   const go = (page, p = {}) => {
     if (page === "copied") return notify("Part number copied");
-    if (page === "requests") return location.assign(LIVE + "/?view=requests");
+    if (!production && page === "requests")
+      return location.assign(LIVE + "/?view=requests");
     close();
     route(page);
     setParams(p);
@@ -2139,7 +2673,9 @@ function Store() {
       vehicle(page === "search" && p.vehicle ? p.vehicle : saved);
       const path = location.pathname;
       let next = ["search", "saved"].includes(page) ? page : "home";
-      if (path.startsWith("/part/")) {
+      if (production && path === "/privacy") next = "privacy";
+      else if (production && page === "requests") next = "requests";
+      else if (path.startsWith("/part/")) {
         next = "part";
         try {
           p.id = decodeURIComponent(path.slice(6)).replace(/!(s|!)/g, (_, c) =>
@@ -2167,6 +2703,7 @@ function Store() {
       setMarket(r.list);
       updateInfo({
         sample: !!r.sample,
+        unavailable: r.unavailable,
         counts: r.counts,
         vehicles: r.vehicles.length ? r.vehicles : stats.vehicles,
       });
@@ -2178,19 +2715,20 @@ function Store() {
   useE(() => {
     if (view !== "home") return;
     let active = true;
-    show(veh ? [] : featured);
+    show(veh || production ? [] : featured);
     get(
       veh
         ? { vehicle: veh }
         : { op: "items", ids: featured.map((p) => p.id).join("|") },
     ).then((r) => {
-      if (active && r.list.length) show(r.list);
+      if (active && (production || r.list.length)) show(r.list);
     });
     return () => {
       active = false;
     };
   }, [veh, view, db.region]);
   function post(op, data, feedback) {
+    if (production) return mutate(op, data, feedback);
     const next = { ...db };
     if (op === "save") {
       if (db.saved.length >= 40 && !db.saved.some((i) => i.id === data.id)) {
@@ -2213,6 +2751,7 @@ function Store() {
         : [...db.garage, data.model];
     } else if (op === "region") next.region = data.region;
     else return false;
+    setDelivery(next.region);
     put(next);
     try {
       localStorage.setItem("sb-state", JSON.stringify(next));
@@ -2236,7 +2775,7 @@ function Store() {
     toggleCompare,
     brandMap,
     v,
-    busy: false,
+    busy,
     post,
     go,
     open,
@@ -2264,20 +2803,40 @@ function Store() {
     used: () => open("bulk", { q: "Used parts enquiry\n" }),
     scrap: () => open("bulk", { q: "Scrap parts enquiry\n" }),
   };
+  if (production && !version)
+    return (
+      <main className="wrap">
+        <p className="loading">{sessionError || "Opening SpareBucket…"}</p>
+        {sessionError && (
+          <button className="btn primary" onClick={() => location.reload()}>
+            Reload
+          </button>
+        )}
+      </main>
+    );
   return (
     <ctx.Provider value={value}>
-      <div className="preview">
-        <div className="wrap">
-          <button onClick={links.help}>
-            {info.sample ? "Preview · Featured parts" : "Storefront preview"}
-          </button>
-          <a href={LIVE}>
-            {info.sample ? "Full shop ↗" : "Order on SpareBucket ↗"}
-          </a>
+      {!production && (
+        <div className="preview">
+          <div className="wrap">
+            <button onClick={links.help}>
+              {info.sample ? "Preview · Featured parts" : "Storefront preview"}
+            </button>
+            <a href={LIVE}>
+              {info.sample ? "Full shop ↗" : "Order on SpareBucket ↗"}
+            </a>
+          </div>
         </div>
-      </div>
+      )}
       <Header />
       <main className="wrap">
+        {production && view === "requests" && <Tickets />}
+        {production && view === "privacy" && <Privacy />}
+        {info.unavailable && (
+          <p className="notice">
+            The catalogue is temporarily unavailable. Please reload shortly.
+          </p>
+        )}
         {view === "home" && <Home featured={parts} />}
         {view === "search" && <Records />}
         {view === "saved" && <Records saved />}

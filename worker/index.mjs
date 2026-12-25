@@ -259,7 +259,7 @@ export class ShopStorage extends DurableObject {
           !admin &&
           !user &&
           (request.method !== "GET" ||
-            !["", "one", "items", "brands"].includes(payload.op || ""))
+            !["", "one", "items", "brands", "map"].includes(payload.op || ""))
         )
           return Response.json({}, { status: 403 });
         if (user && !/^[0-9a-f]{64}$/.test(user))

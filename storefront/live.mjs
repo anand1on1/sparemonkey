@@ -1,0 +1,285 @@
+import { names, productTitle, url as partPath } from "./src/common.js";
+const domain = "https://sparebucket.in";
+const shop = "https://shop.internal/catalogue";
+const cookieName = "__Host-sb_visitor";
+const privateReply = (obj, status = 200) =>
+  Response.json(obj, {
+    status,
+    headers: {
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+      "X-Robots-Tag": "noindex",
+    },
+  });
+const hex = (bytes) =>
+  Array.from(new Uint8Array(bytes), (n) =>
+    n.toString(16).padStart(2, "0"),
+  ).join("");
+async function hash(value) {
+  return hex(
+    await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)),
+  );
+}
+
+async function personal(request, env, u) {
+  const method = request.method;
+  const read = method === "GET";
+  if (
+    read
+      ? !["?op=state", "?op=version"].includes(u.search)
+      : !["POST", "DELETE"].includes(method) || u.search
+  )
+    return privateReply({}, 405);
+  if (
+    !read &&
+    (request.headers.get("Origin") !== domain ||
+      request.headers.get("X-Store") !== "1" ||
+      request.headers.get("Content-Type") !== "application/json")
+  )
+    return privateReply({}, 403);
+  const match = /(?:^|;\s*)__Host-sb_visitor=([a-f0-9]{64})(?:;|$)/.exec(
+    request.headers.get("Cookie") || "",
+  );
+  if (!read && !match)
+    return privateReply(
+      { error: "Enable cookies and reload before continuing." },
+      403,
+    );
+  const token = match?.[1] || hex(crypto.getRandomValues(new Uint8Array(32)));
+  const headers = {
+    "x-session": await hash(token),
+    "x-client": await hash(
+      request.headers.get("CF-Connecting-IP") || "unknown",
+    ),
+  };
+  let body;
+  if (method === "POST") {
+    if (Number(request.headers.get("content-length")) > 128000)
+      return privateReply({}, 413);
+    const stream = request.body?.getReader();
+    if (!stream) return privateReply({}, 400);
+    let length = 0;
+    const chunks = [];
+    for (;;) {
+      const { done, value } = await stream.read();
+      if (done) break;
+      length += value.length;
+      if (length > 128000) {
+        await stream.cancel();
+        return privateReply({}, 413);
+      }
+      chunks.push(value);
+    }
+    let p;
+    try {
+      p = JSON.parse(await new Blob(chunks).text());
+    } catch {
+      return privateReply({}, 400);
+    }
+    if (
+      ![
+        "profile",
+        "garage",
+        "save",
+        "cart",
+        "region",
+        "create",
+        "update",
+      ].includes(p?.op)
+    )
+      return privateReply({ error: "Unknown action." }, 403);
+    body = JSON.stringify({ op: p.op, data: p.data, version: p.version });
+  }
+  const r = await env.SHOP.fetch(shop + u.search, { method, headers, body });
+  const data = await r.json();
+  if (data?.db?.manager) throw Error("Invalid role");
+  const res = privateReply(data, r.status);
+  if (r.ok && (!match || method === "DELETE"))
+    res.headers.set(
+      "Set-Cookie",
+      cookieName +
+        "=" +
+        (method === "DELETE" ? "" : token) +
+        "; Max-Age=" +
+        (method === "DELETE" ? 0 : 2592000) +
+        "; Path=/; Secure; HttpOnly; SameSite=Lax",
+    );
+  return res;
+}
+
+const escape = (s) =>
+  String(s)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+async function catalogue(env, params) {
+  const r = await env.SHOP.fetch(shop + "?" + new URLSearchParams(params));
+  if (!r.ok) throw Error("Unavailable");
+  return r.json();
+}
+async function map(env, page) {
+  const { pages, ids } = await catalogue(env, { op: "map", page });
+  if (!Number.isSafeInteger(pages) || page > pages)
+    return new Response("Not found", { status: 404 });
+  const [root, row] = page ? ["urlset", "url"] : ["sitemapindex", "sitemap"];
+  const paths = page
+    ? [...(page === 1 ? ["/", "/blogs", "/news"] : []), ...ids.map(partPath)]
+    : Array.from({ length: pages }, (_, n) => "/sitemap-" + (n + 1) + ".xml");
+  return new Response(
+    '<?xml version="1.0" encoding="UTF-8"?><' +
+      root +
+      ' xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+      paths
+        .map(
+          (path) =>
+            "<" +
+            row +
+            "><loc>" +
+            escape(domain + path) +
+            "</loc></" +
+            row +
+            ">",
+        )
+        .join("") +
+      "</" +
+      root +
+      ">",
+    {
+      headers: {
+        "content-type": "application/xml; charset=UTF-8",
+        "cache-control": "public,max-age=900",
+      },
+    },
+  );
+}
+
+export async function live(request, env) {
+  const u = new URL(request.url),
+    path = u.pathname;
+  if (u.origin !== domain) return privateReply({}, 403);
+  try {
+    if (path === "/api/store") return await personal(request, env, u);
+    if (!["GET", "HEAD"].includes(request.method)) return privateReply({}, 405);
+    if (/^\/admin\/?$/.test(path))
+      return Response.redirect(
+        "https://sparebucket-finder.piyushaanand-anand9.workers.dev/shop",
+        302,
+      );
+    if (path === "/robots.txt")
+      return new Response(
+        "User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin\nSitemap: " +
+          domain +
+          "/sitemap.xml\n",
+      );
+    const m = /^\/sitemap(?:-([1-9]\d{0,5}))?\.xml$/.exec(path);
+    if (m) return await map(env, Number(m[1] || 0));
+    const isPart = path.startsWith("/part/");
+    if (!isPart && !/^\/(?:blogs\/?|news\/?|privacy)?$/.test(path)) {
+      if (
+        !/^\/(?:assets\/|sb-store\/|favicon\.svg$|[\w-]+\.(woff2|txt)$)/.test(
+          path,
+        )
+      )
+        return new Response("Page not found", { status: 404 });
+      const file = await env.ASSETS.fetch(request);
+      if (file.headers.get("content-type")?.includes("text/html"))
+        return new Response("Not found", { status: 404 });
+      const res = new Response(file.body, file);
+      res.headers.delete("X-Robots-Tag");
+      return res;
+    }
+    let title = "SpareBucket | Truck and bus spare parts in India",
+      desc =
+        "Search spare parts by part number, brand or model. Check delivery-state discounts and request a quote.",
+      canonical = domain + path,
+      rich = "";
+    if (isPart) {
+      let id;
+      try {
+        id = decodeURIComponent(path.slice(6)).replace(/!(s|!)/g, (_, ch) =>
+          ch === "s" ? "/" : "!",
+        );
+      } catch {
+        return new Response("Invalid part number", { status: 400 });
+      }
+      if (!id || id.length > 150)
+        return new Response("Part not found", { status: 404 });
+      const { item: p } = await catalogue(env, { op: "one", id });
+      if (!p) return new Response("Part not found", { status: 404 });
+      canonical = domain + partPath(p);
+      title = [productTitle(p), names(p.b), p.pn, "SpareBucket"].join(" | ");
+      desc =
+        names(p.b) +
+        " " +
+        p.pn +
+        " · " +
+        productTitle(p) +
+        ". Check vehicle compatibility, discounts and availability.";
+      rich =
+        '<script type="application/ld+json">' +
+        JSON.stringify({
+          "@context": "https://schema.org",
+          "@type": "Product",
+          name: productTitle(p),
+          brand: { "@type": "Brand", name: names(p.b) },
+          mpn: p.pn,
+          url: canonical,
+          description: desc,
+        }).replaceAll("<", "\\u003c") +
+        "</script>";
+    } else if (path === "/privacy") {
+      title = "How we use your details | SpareBucket";
+      desc = "Information about cookies, enquiries and stored orders.";
+    } else if (path !== "/")
+      title = path.startsWith("/news")
+        ? "Spare parts news | SpareBucket"
+        : "Workshop guides | SpareBucket";
+    const res = await env.ASSETS.fetch(domain + "/");
+    if (!res.ok)
+      return new Response("Temporarily unavailable", { status: 503 });
+    const headers = new Headers(res.headers);
+    for (const k of [
+      "X-Robots-Tag",
+      "content-length",
+      "etag",
+      "last-modified",
+      "content-encoding",
+    ])
+      headers.delete(k);
+    headers.set("Cache-Control", "no-cache");
+    const noIndex = u.searchParams.has("view") || u.searchParams.has("post");
+    const head =
+      '<meta name="description" content="' +
+      escape(desc) +
+      '">' +
+      (noIndex
+        ? '<meta name="robots" content="noindex,follow">'
+        : '<link rel="canonical" href="' + escape(canonical) + '">') +
+      rich;
+    const text = (await res.text())
+      .replace(
+        /<title>.*?<\/title>/,
+        () => "<title>" + escape(title) + "</title>",
+      )
+      .replace('<meta name="robots" content="noindex,nofollow">', () => head)
+      .replace(
+        /<noscript>.*?<\/noscript>/,
+        () =>
+          "<noscript><h1>" +
+          escape(title) +
+          "</h1><p>" +
+          escape(desc) +
+          '</p><a href="/">SpareBucket</a></noscript>',
+      );
+    return new Response(request.method === "HEAD" ? null : text, { headers });
+  } catch {
+    return path.startsWith("/api/")
+      ? privateReply({ error: "Shop unavailable. Please try again." }, 503)
+      : new Response("Temporarily unavailable", {
+          status: 503,
+          headers: { "retry-after": "60" },
+        });
+  }
+}

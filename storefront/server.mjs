@@ -1,3 +1,4 @@
+import { live } from "./live.mjs";
 // Only anonymous reads of the buyer catalogue. Construct both requests and
 // responses here so shopper cookies and arbitrary origin fields cannot cross.
 const headers = {
@@ -71,6 +72,7 @@ function part(row) {
   ]) {
     if (Number.isFinite(row[key]) && row[key] > 0) clean[key] = row[key];
   }
+  if (row.ship === 0) clean.ship = 0;
   if (typeof row.dispatch === "string") clean.dispatch = row.dispatch;
   if (Array.isArray(row.links))
     clean.links = row.links
@@ -114,7 +116,22 @@ export function sanitize(op, body) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (url.pathname !== "/api/catalogue") return reply({}, 404);
+    if (url.hostname === "www.sparebucket.in") {
+      url.protocol = "https:";
+      url.host = "sparebucket.in";
+      url.port = "";
+      return Response.redirect(url.href, 308);
+    }
+    if (url.hostname === "sparebucket.in" && url.protocol === "http:") {
+      url.protocol = "https:";
+      return Response.redirect(url.href, 308);
+    }
+    if (url.pathname !== "/api/catalogue") {
+      if (url.origin === "https://sparebucket.in") return live(request, env);
+      if (url.pathname.startsWith("/api/") || url.pathname === "/admin")
+        return reply({}, 404);
+      return env.ASSETS.fetch(request);
+    }
     if (request.method !== "GET") return reply({}, 405);
     const target = upstream(url);
     if (!target) return reply({}, 400);

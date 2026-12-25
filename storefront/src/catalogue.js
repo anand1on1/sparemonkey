@@ -1,6 +1,12 @@
 import listings from "./featured.json" with { type: "json" };
 import { names, norm } from "./common.js";
 export const LIVE = "https://sparebucket.in";
+export const production =
+  typeof location !== "undefined" && location.origin === LIVE;
+let delivery = "";
+export const setDelivery = (value) => {
+  delivery = value || "";
+};
 export const featured = listings.slice(0, 4);
 export const stats = {
   counts: { T: 225171, B: 2651, F: 397, S: 184 },
@@ -63,10 +69,22 @@ export async function get(params, signal) {
   const query = new URLSearchParams(
     Object.entries(params).filter(([, v]) => v != null && v !== ""),
   );
-  try {
-    const state = JSON.parse(localStorage.getItem("sb-state") || "{}").region;
-    if (state) query.set("state", state);
-  } catch {}
+  if (delivery) query.set("state", delivery);
+  if (
+    params.op === "items" &&
+    (params.ids.length > 3600 || params.ids.split("|").length > 40)
+  ) {
+    const ids = params.ids.split("|"),
+      list = [];
+    while (ids.length) {
+      const segment = await get(
+        { op: "items", ids: ids.splice(0, 16).join("|") },
+        signal,
+      );
+      list.push(...segment.list);
+    }
+    return { list };
+  }
   try {
     const r = await fetch("/api/catalogue?" + query, {
       credentials: "omit",
@@ -78,6 +96,34 @@ export async function get(params, signal) {
     return result;
   } catch (e) {
     if (signal?.aborted) throw e;
+    if (production)
+      return {
+        item: null,
+        list: [],
+        vehicles: [],
+        counts: {},
+        unavailable: true,
+      };
     return sample(params);
   }
+}
+
+export async function session(op, data, version) {
+  const res = await fetch("/api/store" + (op ? "" : "?op=state"), {
+    method: op === "forget" ? "DELETE" : op ? "POST" : "GET",
+    headers: { "Content-Type": "application/json", "X-Store": "1" },
+    body:
+      op && op !== "forget" ? JSON.stringify({ op, data, version }) : undefined,
+    cache: "no-store",
+    redirect: "error",
+    credentials: "same-origin",
+  });
+  const r = await res.json();
+  if (!res.ok || (!r.db && !r.cleared))
+    throw Object.assign(
+      Error(r.error || "Could not load your details. Try again."),
+      { status: res.status },
+    );
+  setDelivery(r.db?.region);
+  return r;
 }

@@ -49,3 +49,16 @@ await writeFile(
 <script type="module" src="${paths.js}"></script></head>
 <body><div id="app"></div><noscript>Enable JavaScript for the preview or <a href="https://sparebucket.in/">visit SpareBucket</a>.</noscript></body></html>`,
 );
+
+await mkdir("dist/sb-store/lib", { recursive: true });
+for (const file of ["pdf.min.mjs", "pdf.worker.min.mjs"])
+  await copyFile(
+    "node_modules/pdfjs-dist/build/" + file,
+    "dist/sb-store/lib/" + file,
+  );
+await copyFile(
+  "node_modules/pdfjs-dist/LICENSE",
+  "dist/sb-store/lib/pdf-LICENSE.txt",
+);
+await copyFile("../vendor/xlsx.js", "dist/sb-store/lib/xlsx.js");
+await copyFile("../vendor/xlsx.LICENSE", "dist/sb-store/lib/xlsx-LICENSE.txt");
