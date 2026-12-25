@@ -1,6 +1,6 @@
-import { norm, tidy } from "../lib/common";
-import { modelReader } from "./model";
-import { infer } from "../lib/logic";
+import { norm, tidy } from "../lib/common.js";
+import { modelReader } from "./model.js";
+import { infer } from "../lib/logic.js";
 async function script(src) {
   await new Promise((resolve, reject) => {
     const s = document.createElement("script");
@@ -40,11 +40,12 @@ export async function read(
     if (!window.pdfjsLib) await script("/sb-store/lib/pdf.min.mjs");
     const pdf = window.pdfjsLib;
     pdf.GlobalWorkerOptions.workerSrc = "/sb-store/lib/pdf.worker.min.mjs";
-    const d = await pdf.getDocument({ data: await file.arrayBuffer() }).promise;
-    if (d.numPages > 600)
-      throw Error("Split the PDF into up to 600 pages per batch.");
-    const model = modelReader(file.name);
+    const task = pdf.getDocument({ data: await file.arrayBuffer() });
     try {
+      const d = await task.promise;
+      if (d.numPages > 600)
+        throw Error("Split the PDF into up to 600 pages per batch.");
+      const model = modelReader(file.name);
       for (let i = 1; i <= d.numPages; i++) {
         if (i === 1 || i % 10 === 0 || i === d.numPages)
           progress("Reading page " + i + " of " + d.numPages);
@@ -87,7 +88,7 @@ export async function read(
         };
       }
     } finally {
-      await d.destroy();
+      await task.destroy();
     }
     if (!lines.length)
       throw Error(
