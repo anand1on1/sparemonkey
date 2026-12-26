@@ -353,7 +353,11 @@ export async function live(request, env, sanitize) {
       u.searchParams.has("view") ||
       u.searchParams.has("post");
     if (path === "/" && !noIndex) body = homePage(title, desc);
+    // Public Search Console ownership tag for the HTTPS storefront only.
     const head =
+      (path === "/" && !noIndex
+        ? '<meta name="google-site-verification" content="GLZ68VbqPOfTpLi3li5OHX_h_d1O91yneAk4DJ394FY">'
+        : "") +
       '<meta name="description" content="' +
       escape(desc) +
       '">' +

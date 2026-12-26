@@ -52,6 +52,7 @@ test("native links connect home, directories, paginated results and product page
     assert.equal(body.match(/<h1>/g)?.length, 1);
     assert.ok(body.includes('rel="canonical" href="' + domain + route + '"'));
     assert.doesNotMatch(body, /PRIVATE|noindex/);
+    assert.equal(body.split("</head>")[0].includes('name="google-site-verification"'), route === "/");
     assert.match(body, /href="\/brands"/);
     if (route !== "/") {
       const schemas = Array.from(body.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g), m=>JSON.parse(m[1]));
