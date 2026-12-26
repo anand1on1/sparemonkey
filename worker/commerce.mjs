@@ -162,9 +162,9 @@ export class Commerce {
       "CREATE TABLE IF NOT EXISTS references_data(batch TEXT,n INTEGER,data TEXT,PRIMARY KEY(batch,n))",
     );
     store.storage.transactionSync(() => init(store));
-    this.containsEdits = false;
+    this.catalogueCache = null;
   }
-  setup(user, admin, region) {
+  setup(user, admin, region, sessionOnly = false) {
     const state = this.store.one("SELECT * FROM shop WHERE id=1");
     const buyer = user
       ? this.store.one(
@@ -184,6 +184,9 @@ export class Commerce {
       ...parse(state.data),
       ...fields(parse(buyer?.data || "{}"), personal),
     };
+    if (region !== undefined)
+      this.db.region = regions.includes(region) ? region : "";
+    if (sessionOnly) return;
     const brandKeys = new Set(
       [...this.db.brands, ...Object.values(makes)].map(norm),
     );
@@ -191,11 +194,13 @@ export class Commerce {
       ...this.db.brands,
       ...labels.filter((b) => !brandKeys.has(norm(b))),
     ];
-    if (region !== undefined)
-      this.db.region = regions.includes(region) ? region : "";
     if (Array.isArray(this.db.offers)) this.db.offers = {};
     if (Array.isArray(this.db.decisions)) this.db.decisions = {};
-    this.summary = this.store.record(this.base, "catalogue/summary");
+    // Only share immutable catalogue inputs. Buyer/region, prices, offers,
+    // visibility, admin rights and the active configuration stay request-local.
+    const cached = this.catalogueCache;
+    const reuse = cached?.revision === this.rev && cached.base === this.base;
+    this.summary = reuse ? cached.summary : this.store.record(this.base, "catalogue/summary");
     this.cache = new Map();
     this.overrides = new Map();
     const enabled = this.db.imports.filter((i) => i.enabled);
@@ -212,25 +217,45 @@ export class Commerce {
     );
     this.reviewCache = null;
     this.rateCache = new Map();
-    if (this.containsEdits || this.store.one("SELECT id FROM edits LIMIT 1")) {
-      this.containsEdits = true;
-      for (const batch of [...enabled.map((i) => i.id).reverse(), "manual"]) {
-        for (const r of this.sql.exec(
-          "SELECT id,data FROM edits WHERE batch=?",
-          batch,
-        ))
-          this.overrides.set(r.id, parse(r.data));
-      }
+    if (reuse) {
+      this.overrides = cached.overrides;
+      return;
     }
+    // One ordered pass across edits, instead of scanning all rows per batch.
+    const priority = new Map([...enabled.map(i => i.id).reverse(), "manual"].map((id, i) => [id, i]));
+    const buckets = Array.from(priority, () => []);
+    for (const row of this.sql.exec("SELECT id,batch,data FROM edits"))
+      if (priority.has(row.batch)) buckets[priority.get(row.batch)].push(row);
+    for (const rows of buckets)
+      for (const row of rows) this.overrides.set(row.id, parse(row.data));
+    this.catalogueCache = {
+      base: this.base,
+      revision: this.rev,
+      overrides: this.overrides,
+      summary: this.summary,
+      originals: new Map(),
+    };
+  }
+  original(id) {
+    // Keep only the two fields needed to adjust totals and sitemaps.
+    const originals = this.catalogueCache.originals;
+    if (!originals.has(id)) {
+      const p = this.basePart(id);
+      originals.set(id, p ? { b: p.b, vehicle: p.vehicle } : null);
+      if (this.cache.size > 64) this.cache.clear();
+    }
+    return originals.get(id);
   }
   getReview() {
     if (this.reviewCache) return this.reviewCache;
+    if (this.catalogueCache.revision === this.rev && this.catalogueCache.review)
+      return this.catalogueCache.review;
     const r = { ...this.store.record(this.base, "catalogue/reviewSource") };
     r.catalogueTotal =
       Object.values(this.summary.brands || {}).reduce((a, b) => a + b, 0) +
       this.directory.total;
     for (const [id, p] of this.overrides) {
-      if (this.basePart(id)) r.catalogueTotal--;
+      if (this.original(id)) r.catalogueTotal--;
       if (!p.hidden) r.catalogueTotal++;
     }
     r.links = [
@@ -250,6 +275,7 @@ export class Commerce {
       ...r.links,
     ];
     r.links = Array.from(new Map(r.links.map((l) => [refKey(l), l])).values());
+    if (this.catalogueCache.revision === this.rev) this.catalogueCache.review = r;
     return (this.reviewCache = r);
   }
   managerTicket(t) {
@@ -395,7 +421,7 @@ export class Commerce {
     const counts = { ...this.summary.brands, ...this.directory.counts },
       vehicles = { ...this.summary.vehicles };
     for (const [id, p] of this.overrides) {
-      const old = this.basePart(id);
+      const old = this.original(id);
       if (old) {
         counts[old.b]--;
         if (old.vehicle) vehicles[old.vehicle]--;
@@ -600,7 +626,7 @@ export class Commerce {
       widthExtra = width * this.summary.size,
       basePages = Math.ceil(this.summary.starts.length / width);
     const extra = Array.from(this.overrides)
-      .filter(([id, p]) => !p.hidden && !this.basePart(id))
+      .filter(([id, p]) => !p.hidden && !this.original(id))
       .map(([id]) => id)
       .sort();
     const prior = basePages + Math.ceil(extra.length / widthExtra),
@@ -943,16 +969,22 @@ export class Commerce {
     return this.snapshot();
   }
   execute({ method, payload, user, client, admin = false, region }) {
-    this.setup(user, admin, region);
+    const sessionOnly = !admin && method === "GET" && ["state", "version"].includes(payload.op);
+    this.setup(user, admin, region, sessionOnly);
     if (method === "GET") return this.read(payload);
     if (method === "DELETE" && !admin && user) {
       this.sql.exec("DELETE FROM buyers WHERE id=?", user);
       return { cleared: true };
     }
     check(method === "POST");
-    return this.store.storage.transactionSync(() =>
-      this.write(payload, client),
-    );
+    try {
+      const response = this.store.storage.transactionSync(() => this.write(payload, client));
+      if (admin) this.catalogueCache = null;
+      return response;
+    } catch (error) {
+      this.catalogueCache = null;
+      throw error;
+    }
   }
 }
 export function rateBucket(q) {

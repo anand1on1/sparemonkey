@@ -24,3 +24,48 @@ test("deep paging skips unmodified blocks without dropping changed parts", () =>
   assert.equal(page.more, true);
   assert.ok(reads < 8);
 });
+
+import { Commerce } from "../worker/commerce.mjs";
+import { DatabaseSync } from "node:sqlite";
+test("anonymous crawls reuse imported edits, refresh after changes and keep buyer sessions separate", () => {
+  const db = new DatabaseSync(":memory:");
+  let scans = 0;
+  const store = new ShopDB({
+    sql: { exec(sql, ...values) {
+      if (sql.includes("FROM edits")) scans++;
+      return db.prepare(sql).all(...values);
+    } },
+    transactionSync(fn) { return fn(); },
+  });
+  store.status = () => [
+    { ready: true, gen: "base", kind: "base" },
+    { ready: true, gen: "live", kind: "live", counts: {changes:0,prices:0,active:0,shoppers:0,tickets:0} },
+  ];
+  store.record = (_, key) => key === "config/0" ? [[1, 1, "{}"]] :
+    key === "catalogue/summary" ? { starts: [], size: 64, brands: {}, vehicles: {} } : { links: [] };
+  const server = new Commerce(store);
+  const read = (op, user="", id="T~123") => server.execute({ method: "GET", user, payload: { op, id } });
+  const insert = db.prepare("INSERT OR REPLACE INTO edits VALUES(?, 'manual', ?)");
+  const set = name => insert.run("T~123", JSON.stringify({id:"T~123", name, pn:"123", vehicle:"Test", b:"T", cost:23}));
+  set("Test part");
+  assert.equal(read("state", "Alice").db.manager, false);
+  assert.equal(scans, 0);
+  for(let i=0; i<8; i++) {
+    assert.equal(read("brands").counts.T, 1);
+    const p = read("one").item;
+    assert.equal(p.name, "Test part");
+    assert.ok(!("cost" in p));
+  }
+  assert.equal(scans, 1);
+  set("Edited name");
+  db.exec("UPDATE shop SET revision=revision+1");
+  assert.equal(read("one").item.name, "Edited name");
+  assert.equal(scans, 2);
+  const result = server.execute({ method: "POST", user: "Alice", client: "x",
+    payload: { op: "region", data: { region: "Bihar" }, version: read("version","Alice").v } });
+  assert.equal(result.db.region, "Bihar");
+  assert.notEqual(read("state","Bob").db.region, "Bihar");
+  assert.equal(read("one").item.name,"Edited name");
+  assert.equal(scans, 2);
+  db.close();
+});
