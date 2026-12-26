@@ -207,3 +207,37 @@ nav.paging, nav.crumb { display: flex; }
   .catalogueGrid { gap: 10px; }
   .catalogueGrid a { min-height: 70px; padding: 12px 16px; }
 }
+
+.publicPart {
+  display: grid;
+  grid-template-columns: minmax(220px, 34%) 1fr;
+  align-items: start;
+  gap: clamp(24px, 4vw, 68px);
+}
+.publicPart figure {
+  margin: 0;
+  text-align: center;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.publicPart img { max-width: 100%; object-fit: contain; }
+.publicPart figcaption, .publicPart dt { color: var(--sub); font-size: .92rem; }
+.publicPart dl { margin-block: 18px; }
+.publicPart dl div {
+  display: grid;
+  grid-template-columns: minmax(96px, 30%) 1fr;
+  gap: 12px;
+  padding-block: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.publicPart dd { margin: 0; }
+.publicPart dd a { color: var(--violet); text-decoration: underline; }
+.publicPart h2, .publicPart strong { color: var(--ink); font: 700 1.12rem var(--head); }
+.publicPart p:last-child { margin-bottom: 0; }
+.sessionActions { padding-bottom: 40px; }
+@media(max-width: 640px) {
+  .publicPart { grid-template-columns: minmax(0, 1fr); }
+  .publicPart figure { padding: 10px; }
+  .publicPart img { height: 140px; }
+}

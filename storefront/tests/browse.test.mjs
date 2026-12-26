@@ -6,7 +6,7 @@ import { cats, productTitle } from "../src/common.js";
 import { directory } from "../src/browse.js";
 const domain = "https://sparebucket.in";
 const page = name => worker.fetch(new Request(domain + name), env);
-const product = { id: "T~0/12", pn: "0/12", name: "Test filter", b: "T", cat: 0, vehicle: "2518", mrp: 23, cost: "PRIVATE", vendor: "PRIVATE" };
+const product = { id: "T~0/12", pn: "0/12", name: "Test filter", b: "T", cat: 0, vehicle: "2518", mrp: 23, edition: "Jun 2022", cost: "PRIVATE", vendor: "PRIVATE" };
 const env = {
   ASSETS: { fetch: () => new Response(readFileSync("dist/index.html"), {headers:{"x-robots-tag":"noindex"}}) },
   SHOP: { fetch(target) {
@@ -64,6 +64,12 @@ test("native links connect home, directories, paginated results and product page
       assert.match(body, /href="\/categories\/filters"/);
       assert.match(body, /href="\/vehicles\/tata-2518"/);
       assert.doesNotMatch(body, /"Offer"/);
+      assert.match(body, /"@type":"ItemPage"/);
+      assert.match(body, /"propertyID":"MPN","value":"0\/12"/);
+      assert.match(body, /<dt>Part number<\/dt><dd><b>0\/12<\/b>/);
+      assert.match(body, /Reference MRP ₹23 · Jun 2022/);
+      assert.match(body, /Representative category photo/);
+      assert.doesNotMatch(body, /Your session is unavailable/);
     } else if (route.split("/").length > 2) {
       assert.match(body, /href="\/part\/T~0!s12"/);
       assert.match(body, /\/page\/[23]">Next/);
@@ -77,4 +83,21 @@ test("redirect duplicate page paths, exclude filters and reject empty or invalid
   for (const path of ["/brands/hidden","/brands/empty","/brands/to-market","/vehicles/no","/brands/tata-motors/page/55","/categories/filters/page/0"])
     assert.equal((await page(path)).status,404);
   assert.match(await (await page("/?view=search")).text(), /noindex,follow/);
+});
+
+test("only actual in-stock sales supply price markup", async () => {
+  const html = async (stock) => {
+    const shopper = { ...env, SHOP: { fetch(target) {
+      if (new URL(target).searchParams.get("op") === "one")
+        return Response.json({ item: { ...product, sale: 19, stock } });
+      return env.SHOP.fetch(target);
+    } } };
+    return (await worker.fetch(new Request(domain + "/part/T~0!s12"), shopper)).text();
+  };
+  assert.doesNotMatch(await html(0), /"Offer"/);
+  const body = await html(2);
+  assert.match(body, /"@type":"Product"/);
+  assert.match(body, /"@type":"Offer","price":19,"priceCurrency":"INR"/);
+  assert.match(body, /<strong>₹19<\/strong>/);
+  assert.doesNotMatch(body, /PRIVATE/);
 });

@@ -3016,6 +3016,19 @@ function Store() {
   useE(() => {
     if (version && view !== "loading") document.getElementById("catalogue-start")?.remove();
   }, [version, view]);
+  // The server already supplied a complete, public catalogue. Only cart
+  // and enquiry controls depend on a buyer session. Keep native links usable
+  // when session storage or API access is unavailable.
+  if (production && !version && document.getElementById("catalogue-start")) {
+    if (!sessionError) return null;
+    return (
+      <div className="wrap sessionActions">
+        <button type="button" className="btn primary" onClick={() => location.reload()}>
+          Connect for cart and enquiries
+        </button>
+      </div>
+    );
+  }
   if (production && !version)
     return (
       <main className="wrap">

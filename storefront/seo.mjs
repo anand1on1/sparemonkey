@@ -1,4 +1,4 @@
-import { names, productTitle, url, cats, money, fmt } from "./src/common.js";
+import { names, productTitle, url, cats, money, fmt, pic } from "./src/common.js";
 import { categoryPath, directory, groups, describe, pagePath } from "./src/browse.js";
 
 const origin = "https://sparebucket.in";
@@ -84,16 +84,33 @@ export function partPage(p, info) {
   if (category) trail.push(["Categories", "/categories"], [cats[p.cat], category]);
   trail.push([p.pn, url(p)]);
   const {html, rich} = crumbs(trail);
-  const price = p.mrp ? "Reference MRP " + money(p.mrp)
+  const sale = p.sale > 0 && p.stock > 0;
+  const price = sale ? money(p.sale)
+    : p.mrp ? "Reference MRP " + money(p.mrp)
     : p.listPrice ? "Catalogue price " + money(p.listPrice) + (p.priceHigh ? " – " + money(p.priceHigh) : "")
-    : "Request price and availability";
+    : "Price on enquiry";
+  const field = (label, value) => "<div><dt>" + label + "</dt><dd>" + value + "</dd></div>";
+  const specs = field("Part number", "<b>" + escape(p.pn) + "</b>") +
+    field("Brand", brand ? a(brand.path, brand.name) : escape(names(p.b))) +
+    (category ? field("Category", a(category, cats[p.cat])) : "") +
+    (vehicles.length ? field("Listed for", vehicles.map(v => a(v.path, v.name)).join(", ")) : "") +
+    (p.moq > 0 ? field("Minimum quantity", escape(p.moq)) : "") +
+    (p.links?.length ? field("Reviewed references", p.links.map(r =>
+      escape(names(r.b) + " " + r.pn)).join(", ")) : "");
+  const i = pic(p);
+  const image = Number.isInteger(i) && i >= 0 && i <= 12
+    ? '<figure><img width="300" height="240" src="/sb-store/part-' + i +
+      '.webp" alt="Representative category photo"><figcaption>Category photo · Check the part number</figcaption></figure>'
+    : "";
+  const edition = !sale && p.edition && (p.mrp || p.listPrice) ? " · " + p.edition : "";
+  const guide = category ? describe("categories", directory("categories")[p.cat]).desc : "";
   return {
     rich, initial: { path: url(p), item: p },
-    body: frame(html + "<h1>" + escape(name) + "</h1><p>" +
-      (brand ? a(brand.path, brand.name) : escape(names(p.b))) + " · Part number <b>" +
-      escape(p.pn) + "</b></p>" + (p.catalogueDetail ? "<p>" + escape(p.catalogueDetail) + "</p>" : "") +
-      "<p>" + escape(price) + "</p>" +
-      (vehicles.length ? "<p>Listed for " + vehicles.map(v => a(v.path, v.name)).join(", ") + "</p>" : "") +
-      "<p>Confirm the part number and vehicle variant before ordering.</p>"),
+    body: frame(html + '<main class="publicPart">' + image + '<div><h1>' +
+      escape(name) + '</h1><dl>' + specs + '</dl>' +
+      (p.catalogueDetail ? "<p>" + escape(p.catalogueDetail) + "</p>" : "") +
+      '<p><strong>' + escape(price + edition) + "</strong></p>" +
+      '<h2>Before ordering</h2><p>' + escape(guide) +
+      ' Confirm the part number, vehicle variant and current price with the parts desk.</p></div></main>'),
   };
 }

@@ -1,4 +1,4 @@
-import { homePage, browsePage, partPage, sitemapPaths, escape } from "./seo.mjs";
+import { homePage, browsePage, partPage, sitemapPaths, escape, schema } from "./seo.mjs";
 import { names, productTitle, url as partPath } from "./src/common.js";
 const domain = "https://sparebucket.in";
 const shop = "https://shop.internal/catalogue";
@@ -308,18 +308,20 @@ export async function live(request, env, sanitize) {
         " · " +
         productTitle(p) +
         ". Check vehicle compatibility, discounts and availability.";
-      rich =
-        '<script type="application/ld+json">' +
-        JSON.stringify({
-          "@context": "https://schema.org",
-          "@type": "Product",
-          name: productTitle(p),
-          brand: { "@type": "Brand", name: names(p.b) },
-          mpn: p.pn,
-          url: canonical,
-          description: desc,
-        }).replaceAll("<", "\\u003c") +
-        "</script>" + part.rich;
+      // A catalogue MRP or an estimate is not a purchasable offer.
+      const item = p.sale > 0 && p.stock > 0 ? {
+        "@type": "Product", name: productTitle(p),
+        brand: { "@type": "Brand", name: names(p.b) }, mpn: p.pn,
+        offers: {
+          "@type": "Offer", price: p.sale, priceCurrency: "INR",
+          availability: "https://schema.org/InStock", url: canonical,
+        },
+      } : {
+        "@type": "ItemPage",
+        name: [names(p.b), productTitle(p), p.pn].join(" · "),
+        identifier: { "@type": "PropertyValue", propertyID: "MPN", value: p.pn },
+      };
+      rich = schema({ ...item, url: canonical, description: desc }) + part.rich;
     } else if (path === "/privacy") {
       title = "How we use your details | SpareBucket";
       desc = "Information about cookies, enquiries and stored orders.";
