@@ -252,6 +252,8 @@ export async function live(request, env, sanitize) {
     if (path === "/sitemap-catalogue.xml")
       return xml("urlset", "url", sitemapPaths(await read({ op: "brands" })));
     const isPart = path.startsWith("/part/");
+    if (/^\/vehicles\/2523(?:\/page\/[1-9]\d{0,4})?$/.test(path))
+      return Response.redirect(domain + path.replace("/2523", "/tata-2523") + u.search, 308);
     const browse = /^\/(brands|categories|vehicles)(\/|$)/.test(path);
     if (browse && (path.endsWith("/") || path.endsWith("/page/1")))
       return Response.redirect(domain + path.replace(/(?:\/page\/1)?\/?$/, "") + u.search, 308);

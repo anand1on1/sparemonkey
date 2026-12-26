@@ -1,6 +1,6 @@
 import { names, cats, fmt } from "./common.js";
 
-const models = { 2518: "Tata LPK 2518 TC BS III", "2528C": "BharatBenz 2528C" };
+const models = { 2523: "Tata 2523", 2518: "Tata LPK 2518 TC BS III", "2528C": "BharatBenz 2528C" };
 export const vehicleLabel = (key) => Object.hasOwn(models, key) ? models[key] : key;
 export const groups = {
   brands: ["Brands", "Spare parts by brand", "Choose the brand printed on the box or part. Use its part number to find the matching catalogue entry and check prices."],

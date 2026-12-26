@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import worker from "../server.mjs";
 import { readFileSync } from "node:fs";
-import { cats } from "../src/common.js";
+import { cats, productTitle } from "../src/common.js";
 import { directory } from "../src/browse.js";
 const domain = "https://sparebucket.in";
 const page = name => worker.fetch(new Request(domain + name), env);
@@ -23,6 +23,12 @@ const env = {
     return Response.json({ list: Number(p.get("page")) < 4 ? [product] : [], more: Number(p.get("page")) < 3 });
   } }
 };
+test("multiple model numbers stay visible in the public part title", async () => {
+  assert.equal(productTitle({ ...product, models: ["2518", "2523"] }), "Test Filter for Tata Motors 2518 / 2523");
+  const [entry] = directory("vehicles", { vehicles: [["2523", 2]] });
+  assert.equal(entry.path, "/vehicles/tata-2523");
+  assert.equal((await page("/vehicles/2523")).headers.get("location"), domain + entry.path);
+});
 test("the sitemap links both product chunks and all published browse collections", async () => {
   const index = await (await page("/sitemap.xml")).text();
   assert.match(index, /sitemap-catalogue\.xml/);

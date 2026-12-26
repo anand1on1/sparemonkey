@@ -125,5 +125,8 @@ export function productTitle(p) {
       ? p.vehicle
       : make + " " + p.vehicle;
   if (norm(title).includes(norm(target))) return title;
+  const models = [...new Set([p.vehicle, ...(p.models || [])].filter(Boolean))];
+  if (models.length > 1 && models.length <= 3 && models.every(m => /^[A-Za-z0-9-]{1,12}$/.test(m)))
+    return title + " for " + make + " " + models.join(" / ");
   return title + " for " + target;
 }
