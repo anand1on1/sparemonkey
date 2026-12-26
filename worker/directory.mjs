@@ -138,7 +138,8 @@ export function seal(shop, { gen, total, priced }) {
 }
 
 export class Directory {
-  constructor(store, gen) {
+  constructor(store, gen, browseRows = new Map()) {
+    this.browseRows = browseRows;
     this.store = store;
     this.gen = gen;
     this.cache = new Map();
@@ -225,8 +226,20 @@ export class Directory {
       for (let j = 0; j < (first?.length ?? dir.total); j++) {
         const n = first ? first[j] : j;
         if (seen.has(n) || rest.some((set) => !set.has(n))) continue;
+        // Cache only ID, brand and category for previously visited positions.
+        // Deep pages can then skip earlier rows without reading their prices.
+        if (!term && !vehicle && dir.browseRows.has(n)) {
+          const [id, b, c] = dir.browseRows.get(n);
+          if (!exclude.has(id) && (!brand || b === brand) && (cat === "" || c === +cat)) {
+            seen.add(n);
+            yield id;
+          }
+          continue;
+        }
         const row = dir.row(n),
           id = idOf(row);
+        if (!term && !vehicle && dir.browseRows.size < 60000)
+          dir.browseRows.set(n, [id, row[0], row[9]]);
         if (
           exclude.has(id) ||
           (brand && brand !== row[0]) ||

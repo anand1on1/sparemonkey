@@ -238,7 +238,7 @@ export class ShopDB {
     return { verified: true, counts: m.counts };
   }
   // Read-only indexed lookup. A protected operator can check staged data before cutover.
-  find(gen, query) {
+  find(gen, query, skippedBlocks = null) {
     const manifest = this.manifest(gen, true);
     checks(manifest.kind === "base");
     const { starts, size } = this.record(gen, "catalogue/summary");
@@ -297,9 +297,26 @@ export class ShopDB {
     ) {
       const n = first ? first[i] : i;
       if (filters.some((set) => !set.has(n))) continue;
-      if (!q && skip && !changed.has(Math.floor(n / size))) {
-        skip--;
-        continue;
+      if (!q && skip) {
+        const group = Math.floor(n / size);
+        if (!changed.has(group)) {
+          skip--;
+          continue;
+        }
+        if (skippedBlocks) {
+          // The caller owns this map for a single immutable catalogue revision.
+          // Never mix text-search exclusions into the unfiltered positions.
+          if (!skippedBlocks.has(group)) {
+            const excluded = new Set();
+            block(group).forEach(([id], i) => {
+              if (query.exclude.has(id)) excluded.add(i);
+            });
+            skippedBlocks.set(group, excluded);
+            cache.delete(group);
+          }
+          if (!skippedBlocks.get(group).has(n % size)) skip--;
+          continue;
+        }
       }
       if (q && cache.size > 96) break;
       const p = row(n);

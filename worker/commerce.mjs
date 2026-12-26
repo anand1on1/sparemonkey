@@ -207,6 +207,7 @@ export class Commerce {
     this.directory = new Directory(
       this.store,
       enabled.find((i) => i.directory)?.directory,
+      reuse ? cached.directoryRows : new Map(),
     );
     const today = todayIndia();
     const latest = enabled.find((i) => i.prices);
@@ -234,6 +235,8 @@ export class Commerce {
       overrides: this.overrides,
       summary: this.summary,
       originals: new Map(),
+      directoryRows: this.directory.browseRows,
+      skippedBlocks: new Map(),
     };
   }
   original(id) {
@@ -615,7 +618,7 @@ export class Commerce {
       // need exclusion when paging through the base index.
       exclude,
       before: [...front],
-    });
+    }, q ? null : this.catalogueCache.skippedBlocks);
     return {
       list: ids.list.map((r) => this.part(r.id, this.admin)).filter(Boolean),
       more: ids.more,

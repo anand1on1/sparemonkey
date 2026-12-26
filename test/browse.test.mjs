@@ -16,13 +16,18 @@ test("deep paging skips unmodified blocks without dropping changed parts", () =>
       return Array.from({ length: 10 }, (_, i) => [id(start + i), "T", "123", "Pin"]);
     }
   };
-  const page = ShopDB.prototype.find.call(db, "base", {
-    brand: "T", page: 200, exclude: new Set([id(10),id(20),id(2402)]), before: [id(10)]
-  });
+  const blocks = new Map();
+  const getPage = page => ShopDB.prototype.find.call(db, "base", {
+    brand: "T", page, exclude: new Set([id(10),id(20),id(2402)]), before: [id(10)]
+  }, blocks);
+  const page = getPage(200);
   assert.equal(page.list[0].id, id(2401));
   assert.equal(page.list[1].id, id(2403));
   assert.equal(page.more, true);
   assert.ok(reads < 8);
+  reads = 0;
+  assert.equal(getPage(201).list[0].id, id(2414));
+  assert.ok(reads <= 2);
 });
 
 import { Commerce } from "../worker/commerce.mjs";
@@ -68,4 +73,20 @@ test("anonymous crawls reuse imported edits, refresh after changes and keep buye
   assert.equal(read("one").item.name,"Edited name");
   assert.equal(scans, 2);
   db.close();
+});
+
+import { Directory } from "../worker/directory.mjs";
+test("subsequent pages reuse public ID positions without caching prices or bypassing exclusions", () => {
+  const catalog = new Directory({}, null);
+  catalog.gen = "catalogue";
+  catalog.counts = { Brand: 3 };
+  catalog.list = () => [0,1,2];
+  let calls = 0;
+  catalog.row = n => { calls++; return ["Brand", String(n), "Test", "", "", 555, 0, 0, [], n % 2]; };
+  const lookup = {q: "", brand: "Brand", cat: "", vehicle: "", exclude: new Set()};
+  assert.deepEqual([...catalog.find(lookup)], ["Brand~0","Brand~1","Brand~2"]);
+  assert.equal(calls, 3);
+  assert.deepEqual([...catalog.find({...lookup, cat:"0", exclude:new Set(["Brand~0"])})], ["Brand~2"]);
+  assert.equal(calls, 3);
+  assert.deepEqual(catalog.browseRows.get(0), ["Brand~0","Brand",0]);
 });
