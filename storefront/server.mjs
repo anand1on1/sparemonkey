@@ -56,11 +56,15 @@ function part(row) {
     name: row.name.replace(/\s*\(SUPPLIER\b[^)]*\)/gi, ""),
     cat: Number.isInteger(cat) && cat >= 0 && cat <= 12 ? cat : 11,
   };
+  for (const key of ["catalogueDetail", "edition"])
+    if (typeof row[key] === "string" && row[key]) clean[key] = row[key];
   if (typeof vehicle === "string") clean.vehicle = vehicle;
   if (Array.isArray(models))
     clean.models = models.filter((v) => typeof v === "string").slice(0, 50);
   for (const key of [
     "mrp",
+    "listPrice",
+    "priceHigh",
     "discount",
     "onRequest",
     "estimate",

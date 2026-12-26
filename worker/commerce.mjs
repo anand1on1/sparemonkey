@@ -16,6 +16,7 @@ import {
   defaults,
   covers,
 } from "../client/shop/lib/common.js";
+import { Directory, stage } from "./directory.mjs";
 import { labels } from "./labels.mjs";
 import { Exchange } from "./exchange.mjs";
 import { manage } from "./manage.mjs";
@@ -113,6 +114,9 @@ function init(store) {
   sql.exec(
     "CREATE TABLE IF NOT EXISTS limits (k TEXT PRIMARY KEY,until INTEGER,n INTEGER)",
   );
+  sql.exec(
+    "CREATE TABLE IF NOT EXISTS directory(gen TEXT,k TEXT,data TEXT,meta TEXT, PRIMARY KEY(gen,k))",
+  );
   if (store.one("SELECT id FROM shop WHERE id=1")) return;
   const ready = store.status().filter((s) => s.ready);
   const base = ready.find((s) => s.kind === "base"),
@@ -195,6 +199,10 @@ export class Commerce {
     this.cache = new Map();
     this.overrides = new Map();
     const enabled = this.db.imports.filter((i) => i.enabled);
+    this.directory = new Directory(
+      this.store,
+      enabled.find((i) => i.directory)?.directory,
+    );
     const today = todayIndia();
     const latest = enabled.find((i) => i.prices);
     this.priceLists = enabled.filter(
@@ -268,6 +276,7 @@ export class Commerce {
     };
   }
   basePart(id) {
+    if (this.directory.owns(id.split("~", 1)[0])) return this.directory.get(id);
     const { starts } = this.summary;
     let lo = 0,
       hi = starts.length;
@@ -337,6 +346,9 @@ export class Commerce {
       const values = this.rateCache.get(cacheKey)[key];
       if (Array.isArray(values)) {
         p.mrp = values[0];
+        delete p.listPrice;
+        delete p.priceHigh;
+        delete p.edition;
         if (values[1] != null) p.cost = values[1];
         break;
       }
@@ -368,12 +380,12 @@ export class Commerce {
     p.name = cleanName(p.name);
     return fields(
       p,
-      "id b pn name cat mrp vehicle models moq sale stock ship dispatch off discount onRequest estimate" +
+      "id b pn name cat mrp catalogueDetail edition listPrice priceHigh vehicle models moq sale stock ship dispatch off discount onRequest estimate" +
         (full ? " links" : ""),
     );
   }
   brands() {
-    const counts = { ...this.summary.brands },
+    const counts = { ...this.summary.brands, ...this.directory.counts },
       vehicles = { ...this.summary.vehicles };
     for (const [id, p] of this.overrides) {
       const old = this.basePart(id);
@@ -435,6 +447,11 @@ export class Commerce {
         .replace(/^(?:OEM|PART NUMBER|PART NO\.?|P\/N)\s*[:#-]?\s+/, "")
         .replace(/BHARAT[ -]BENZ/g, "BHARATBENZ")
         .replace(/ALTERANTOR/g, "ALTERNATOR");
+    if (
+      brand &&
+      (q === brand.toUpperCase() || q.startsWith(brand.toUpperCase() + " "))
+    )
+      q = q.slice(brand.length).trim();
     if (!brand) {
       const candidate = [...this.db.brands]
         .sort((a, b) => b.length - a.length)
@@ -446,6 +463,7 @@ export class Commerce {
         q = q.slice(candidate.length).trim();
       }
     }
+    const original = q;
     const tokens = q.split(/\s+/).filter(Boolean),
       words = [];
     for (let word of tokens) {
@@ -462,7 +480,11 @@ export class Commerce {
         brand = b;
         continue;
       }
-      if (Object.hasOwn(this.summary.vehicles, word) && !vehicle) {
+      if (
+        Object.hasOwn(this.summary.vehicles, word) &&
+        !vehicle &&
+        !this.directory.owns(brand)
+      ) {
         vehicle = word;
         continue;
       }
@@ -485,7 +507,7 @@ export class Commerce {
       if (/\d/.test(q))
         for (const b of [
           ...Object.keys(this.summary.brands),
-          ...this.db.brands,
+          ...this.db.brands.filter((b) => !this.directory.owns(b)),
         ]) {
           const id = b + "~" + q;
           if (match(this.raw(id))) front.add(id);
@@ -523,7 +545,33 @@ export class Commerce {
       )
         front.add(id);
     const page = Math.min(50000, Math.max(0, Math.floor(+p.page || 0)));
+    const limit = page * 12 + 13,
+      exclude = new Set([...front, ...this.overrides.keys()]);
+    const all = !q && !vehicle && !brand && cat === "";
+    const supplement = this.directory.find({
+      q: !p.vehicle && vehicle ? original : q,
+      brand,
+      vehicle: p.vehicle || "",
+      cat,
+      exclude,
+    });
+    if (!all)
+      for (const id of supplement) {
+        front.add(id);
+        if (front.size >= limit) break;
+      }
+    if (front.size >= limit || this.directory.owns(brand)) {
+      const items = [...front].slice(page * 12, limit);
+      return {
+        list: items
+          .slice(0, 12)
+          .map((id) => this.part(id, this.admin))
+          .filter(Boolean),
+        more: items.length > 12,
+      };
+    }
     const ids = this.store.find(this.base, {
+      after: all ? supplement : null,
       q,
       brand,
       vehicle,
@@ -545,7 +593,8 @@ export class Commerce {
       .filter(([id, p]) => !p.hidden && !this.basePart(id))
       .map(([id]) => id)
       .sort();
-    const pages = basePages + Math.ceil(extra.length / widthExtra),
+    const prior = basePages + Math.ceil(extra.length / widthExtra),
+      pages = prior + Math.ceil(this.directory.starts.length / width),
       ids = [];
     if (Number.isInteger(page) && page > 0 && page <= pages) {
       if (page <= basePages) {
@@ -555,6 +604,17 @@ export class Commerce {
           n++
         ) {
           for (const [id] of this.store.record(this.base, "parts/" + n)) {
+            if (!this.overrides.get(id)?.hidden) ids.push(id);
+          }
+        }
+      } else if (page > prior) {
+        for (
+          let i = (page - prior - 1) * width;
+          i < Math.min((page - prior) * width, this.directory.starts.length);
+          i++
+        ) {
+          for (const [b, pn] of this.directory.read("p" + i)) {
+            const id = b + "~" + pn;
             if (!this.overrides.get(id)?.hidden) ids.push(id);
           }
         }
@@ -802,6 +862,7 @@ export class Commerce {
         429,
       );
     }
+    if (this.admin && op === "stageDirectory") return stage(this, a);
     if (op === "update") this.update(a);
     else if (op === "create" && !this.admin) this.submit(a);
     else if (op === "region") {

@@ -261,3 +261,78 @@ test("Vendor sign-in, approval, account isolation, access revocation and brand d
   assert.ok(!get({ op: "brands" }).list.some((x) => x.b === "Bosch"));
   assert.ok(get({ op: "brands" }, true).list.some((x) => x.b === "Bosch"));
 });
+
+import { prepare } from "../client/shop/lib/directory.js";
+test("Prepared public directory stages privately, seals, searches and rolls back", () => {
+  const shop = new ShopDB(localStorageForTest());
+  shop.status = () => [
+    { ready: true, kind: "base", gen: "base" },
+    {
+      ready: true,
+      kind: "live",
+      gen: "live",
+      counts: { prices: 0, changes: 0, active: 0, shoppers: 0, tickets: 0 },
+    },
+  ];
+  shop.record = (_, key) =>
+    key === "config/0"
+      ? [[1, 1, "{}"]]
+      : key === "catalogue/summary"
+        ? { starts: [], size: 64, brands: {}, vehicles: {} }
+        : { links: [] };
+  const store = new Commerce(shop);
+  const read = (payload) => store.execute({ method: "GET", payload });
+  const post = (op, data, admin = true) =>
+    store.execute({
+      method: "POST",
+      admin,
+      user: admin ? "" : "public",
+      client: "test",
+      payload: { op, data, version: read({ op: "version" }).v },
+    });
+  const row = [
+    "SKF",
+    "00-FAKE/#1",
+    "Test bearing",
+    "Sample vehicle",
+    "2020",
+    101,
+    0,
+    0,
+    ["FAKE99"],
+  ];
+  assert.throws(() => prepare({ format: "SpareBucket/1", rows: [row, row] }));
+  const { batches, total, priced } = prepare({
+    format: "SpareBucket/1",
+    rows: [row, ["Bosch", "000FAKE", "Test filter", "", "", 0, 100, 150, []]],
+  });
+  const upload = { gen: crypto.randomUUID(), total, priced };
+  const block = { ...upload, entries: batches[0] };
+  assert.throws(() => post("stageDirectory", block, false), { status: 403 });
+  assert.throws(() => post("publishDirectory", upload));
+  post("stageDirectory", block);
+  const single = { op: "one", id: "SKF~00-FAKE/#1" };
+  assert.equal(read(single).item, null);
+  const { db } = post("publishDirectory", upload);
+  assert.throws(() => post("stageDirectory", block));
+  assert.throws(() => post("publishDirectory", upload));
+  assert.equal(read({ op: "brands" }).counts.SKF, 1);
+  for (const q of [
+    "00FAKE1",
+    "SKF 00-FAKE/#1",
+    "FAKE99",
+    "bearing",
+    "sample vehicle",
+  ]) {
+    const [p] = read({ q, brand: "SKF" }).list;
+    assert.equal(p.pn, row[1]);
+    assert.equal(p.mrp, 101);
+    assert(!("cost" in p || "refs" in p));
+  }
+  const [filter] = read({ q: "Bosch" }).list;
+  assert.equal(filter.priceHigh, 150);
+  assert.equal(filter.listPrice, 100);
+  assert.equal(read({ op: "map", page: 1 }).ids.length, 2);
+  post("toggle", { id: db.imports[0].id });
+  assert.equal(read(single).item, null);
+});

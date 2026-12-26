@@ -1,3 +1,4 @@
+import { seal } from "./directory.mjs";
 import { check, str, uuid, quote, rateBucket } from "./commerce.mjs";
 import {
   refKey,
@@ -213,6 +214,10 @@ export function manage(shop, op, a) {
     file: str(a.file, 180),
     skipped: 0,
   };
+  if (op === "publishDirectory") {
+    db.imports.unshift({ ...batch, ...seal(shop, a) });
+    return;
+  }
   const canonical = (v) => {
     const code = brandCode(str(v, 50));
     return db.brands.find((b) => norm(b) === norm(code)) || code;

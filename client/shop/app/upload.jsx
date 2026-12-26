@@ -1,5 +1,6 @@
 import React, { useState as state, useMemo } from "react";
 import { BookOpen, IndianRupee, GitCompare, UploadCloud } from "lucide-react";
+import { Catalogue } from "./directory";
 import { useShop } from "./store";
 import { mapping, read } from "./read";
 import { columns, suggest, plan } from "./import-plan";
@@ -377,6 +378,7 @@ function Flow({ kind }) {
           </div>
         )}
       </div>
+      <Catalogue />
       {kind === "prices" && <BulkTata />}
       {data && (
         <div
@@ -613,6 +615,7 @@ export default function Importer() {
                   ? "Cross-references"
                   : "Catalogue")}{" "}
             · {fmt(x.count)} rows · {date(x.time)}{" "}
+            {x.directory && " · " + fmt(x.priced) + " priced "}
             {x.effective && " · Effective " + x.effective}{" "}
             {x.added > 0 && " · Created " + fmt(x.added)} ·{" "}
             {x.enabled ? "Enabled" : "Disabled"}

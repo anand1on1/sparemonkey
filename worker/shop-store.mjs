@@ -312,6 +312,15 @@ export class ShopDB {
         vehicle: p[7],
       });
     }
+    if (query.after && out.length < 13)
+      for (const id of query.after) {
+        if (skip) {
+          skip--;
+          continue;
+        }
+        out.push({ id });
+        if (out.length === 13) break;
+      }
     return { list: out.slice(0, 12), more: out.length > 12 };
   }
   async run(data) {

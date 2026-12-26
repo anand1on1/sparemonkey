@@ -694,13 +694,26 @@ function SearchBar({ value = "", big = false }) {
   );
 }
 
+function cataloguePrice(p) {
+  if (p.sale || p.estimate || p.mrp)
+    return money(p.sale || p.estimate || p.mrp);
+  return money(p.listPrice) + (p.priceHigh ? " – " + money(p.priceHigh) : "");
+}
+function referenceLabel(p) {
+  return (
+    (p.priceHigh
+      ? "Variant range"
+      : p.listPrice
+        ? "Catalogue price"
+        : "Reference MRP") + (p.edition ? " · " + p.edition : "")
+  );
+}
 function DiscountPrice({ p }) {
   const pct = p.discount || p.onRequest || p.off;
-  const value = p.estimate || p.sale || p.mrp;
   return (
     <div className="dealPrice">
       <div>
-        <strong>{money(value)}</strong>
+        <strong>{cataloguePrice(p)}</strong>
         {pct > 0 && p.mrp > 0 && <del>{money(p.mrp)}</del>}
       </div>
       <small>
@@ -708,8 +721,8 @@ function DiscountPrice({ p }) {
           ? "Estimate · On enquiry"
           : p.sale
             ? "Order price"
-            : p.mrp
-              ? "Reference MRP"
+            : p.mrp || p.listPrice
+              ? referenceLabel(p)
               : pct
                 ? "Discount on confirmed MRP"
                 : "Check availability"}
@@ -842,7 +855,7 @@ function CompareParts() {
           : "Confirm fit",
     ],
     ["Category", (p) => cats[p.cat]],
-    ["MRP", (p) => money(p.mrp)],
+    ["Reference price", (p) => cataloguePrice({ ...p, sale: 0, estimate: 0 })],
     [
       "Discount",
       (p) =>
@@ -1680,6 +1693,11 @@ function Detail({ initial }) {
               </small>
             </div>
           </div>
+          {p.catalogueDetail && (
+            <p style={{ overflowWrap: "anywhere" }}>
+              <b>Catalogue details</b> · {p.catalogueDetail}
+            </p>
+          )}
           <div className="detailLocation">
             <MapPin size={17} />
             <Delivery compact />
@@ -1691,7 +1709,7 @@ function Detail({ initial }) {
             </div>
           ) : (
             <div className="costrow">
-              <strong>{money(p.sale || p.estimate || p.mrp)}</strong>
+              <strong>{cataloguePrice(p)}</strong>
               <span>
                 {p.sale
                   ? p.off
@@ -1699,11 +1717,17 @@ function Detail({ initial }) {
                     : "per unit"
                   : p.estimate
                     ? "Estimate · MRP " + money(p.mrp)
-                    : p.mrp
-                      ? "Reference MRP"
+                    : p.mrp || p.listPrice
+                      ? referenceLabel(p)
                       : ""}
               </span>
             </div>
+          )}
+          {!p.sale && (p.edition || p.listPrice > 0) && (
+            <p className="ratehint">
+              {p.priceHigh ? "Prices vary by variant. " : ""}Confirm today’s
+              price and fit before ordering.
+            </p>
           )}
           {p.onRequest > 0 && !p.discount && (
             <div className="ratehint">
