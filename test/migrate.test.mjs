@@ -313,7 +313,8 @@ test("Prepared public directory stages privately, seals, searches and rolls back
   post("stageDirectory", block);
   const single = { op: "one", id: "SKF~00-FAKE/#1" };
   assert.equal(read(single).item, null);
-  const { db } = post("publishDirectory", upload);
+  const { db, review } = post("publishDirectory", upload);
+  assert.equal(review.catalogueTotal, 2);
   assert.throws(() => post("stageDirectory", block));
   assert.throws(() => post("publishDirectory", upload));
   assert.equal(read({ op: "brands" }).counts.SKF, 1);
@@ -333,6 +334,7 @@ test("Prepared public directory stages privately, seals, searches and rolls back
   assert.equal(filter.priceHigh, 150);
   assert.equal(filter.listPrice, 100);
   assert.equal(read({ op: "map", page: 1 }).ids.length, 2);
-  post("toggle", { id: db.imports[0].id });
+  const disabled = post("toggle", { id: db.imports[0].id });
+  assert.equal(disabled.review.catalogueTotal, 0);
   assert.equal(read(single).item, null);
 });

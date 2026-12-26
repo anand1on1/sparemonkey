@@ -931,6 +931,12 @@ export class Commerce {
     }
     this.version = this.rev + "/" + this.personalRev;
     this.reviewCache = null;
+    // Respond with the newly active catalogue, including changes to visibility.
+    if (
+      this.admin &&
+      ["publishDirectory", "toggle", "product", "upload"].includes(op)
+    )
+      this.setup(this.user, this.admin, db.region);
     return this.snapshot();
   }
   execute({ method, payload, user, client, admin = false, region }) {
