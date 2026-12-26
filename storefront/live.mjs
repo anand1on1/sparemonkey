@@ -1,3 +1,4 @@
+import { homePage, browsePage, partPage, sitemapPaths, escape } from "./seo.mjs";
 import { names, productTitle, url as partPath } from "./src/common.js";
 const domain = "https://sparebucket.in";
 const shop = "https://shop.internal/catalogue";
@@ -181,13 +182,6 @@ async function personal(request, env, u) {
   return res;
 }
 
-const escape = (s) =>
-  String(s)
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
 async function catalogue(env, params) {
   const r = await env.SHOP.fetch(shop + "?" + new URLSearchParams(params));
   if (!r.ok) throw Error("Unavailable");
@@ -201,6 +195,10 @@ async function map(env, page) {
   const paths = page
     ? [...(page === 1 ? ["/", "/blogs", "/news"] : []), ...ids.map(partPath)]
     : Array.from({ length: pages }, (_, n) => "/sitemap-" + (n + 1) + ".xml");
+  if (!page) paths.push("/sitemap-catalogue.xml");
+  return xml(root, row, paths);
+}
+function xml(root, row, paths) {
   return new Response(
     '<?xml version="1.0" encoding="UTF-8"?><' +
       root +
@@ -229,7 +227,7 @@ async function map(env, page) {
   );
 }
 
-export async function live(request, env) {
+export async function live(request, env, sanitize) {
   const u = new URL(request.url),
     path = u.pathname;
   if (u.origin !== domain) return privateReply({}, 403);
@@ -250,9 +248,15 @@ export async function live(request, env) {
       );
     const m = /^\/sitemap(?:-([1-9]\d{0,5}))?\.xml$/.exec(path);
     if (m) return await map(env, Number(m[1] || 0));
+    const read = async params => sanitize(params.op, await catalogue(env, params));
+    if (path === "/sitemap-catalogue.xml")
+      return xml("urlset", "url", sitemapPaths(await read({ op: "brands" })));
     const isPart = path.startsWith("/part/");
+    const browse = /^\/(brands|categories|vehicles)(\/|$)/.test(path);
+    if (browse && (path.endsWith("/") || path.endsWith("/page/1")))
+      return Response.redirect(domain + path.replace(/(?:\/page\/1)?\/?$/, "") + u.search, 308);
     if (
-      !isPart &&
+      !isPart && !browse &&
       !/^\/(?:blogs\/?|news\/?|sell\/?|market\/?|privacy)?$/.test(path)
     ) {
       if (
@@ -272,8 +276,12 @@ export async function live(request, env) {
       desc =
         "Search spare parts by part number, brand or model. Check delivery-state discounts and request a quote.",
       canonical = domain + path,
-      rich = "";
-    if (isPart) {
+      rich = "", body = "", initial = null;
+    if (browse) {
+      const result = await browsePage(path, read);
+      if (!result) return new Response("Catalogue page not found", { status: 404 });
+      ({ title, desc, body, rich, initial } = result);
+    } else if (isPart) {
       let id;
       try {
         id = decodeURIComponent(path.slice(6)).replace(/!(s|!)/g, (_, ch) =>
@@ -284,9 +292,12 @@ export async function live(request, env) {
       }
       if (!id || id.length > 150)
         return new Response("Part not found", { status: 404 });
-      const { item: p } = await catalogue(env, { op: "one", id });
+      const { item: p } = await read({ op: "one", id });
       if (!p) return new Response("Part not found", { status: 404 });
       canonical = domain + partPath(p);
+      const part = partPage(p, await read({ op: "brands" }));
+      body = part.body;
+      initial = part.initial;
       title = [productTitle(p), names(p.b), p.pn, "SpareBucket"].join(" | ");
       desc =
         names(p.b) +
@@ -306,7 +317,7 @@ export async function live(request, env) {
           url: canonical,
           description: desc,
         }).replaceAll("<", "\\u003c") +
-        "</script>";
+        "</script>" + part.rich;
     } else if (path === "/privacy") {
       title = "How we use your details | SpareBucket";
       desc = "Information about cookies, enquiries and stored orders.";
@@ -339,6 +350,7 @@ export async function live(request, env) {
       path.startsWith("/sell") ||
       u.searchParams.has("view") ||
       u.searchParams.has("post");
+    if (path === "/" && !noIndex) body = homePage(title, desc);
     const head =
       '<meta name="description" content="' +
       escape(desc) +
@@ -347,16 +359,19 @@ export async function live(request, env) {
         ? '<meta name="robots" content="noindex,follow">'
         : '<link rel="canonical" href="' + escape(canonical) + '">') +
       rich;
+    const mount = '<div id="app"' + (initial
+      ? ' data-catalogue="' + escape(JSON.stringify(initial)) + '"' : "") + '></div>';
     const text = (await res.text())
       .replace(
         /<title>.*?<\/title>/,
         () => "<title>" + escape(title) + "</title>",
       )
       .replace('<meta name="robots" content="noindex,nofollow">', () => head)
+      .replace('<div id="app"></div>', () => body + mount)
       .replace(
         /<noscript>.*?<\/noscript>/,
         () =>
-          "<noscript><h1>" +
+          body ? "" : "<noscript><h1>" +
           escape(title) +
           "</h1><p>" +
           escape(desc) +

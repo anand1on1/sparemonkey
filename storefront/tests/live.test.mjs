@@ -89,6 +89,8 @@ test("Search indexing and product metadata apply only to the public shop", async
     SHOP: {
       async fetch(target) {
         const u = new URL(target);
+        if (u.searchParams.get("op") === "brands")
+          return Response.json({ list: [{ b: "X" }], counts: { X: 1 } });
         if (u.searchParams.get("op") === "map")
           return Response.json({ pages: 2, ids: ["X~123/4"] });
         return Response.json({

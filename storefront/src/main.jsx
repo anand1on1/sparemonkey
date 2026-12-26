@@ -66,10 +66,42 @@ import credits from "./credits.json";
 import { PageFoot, SbReading } from "./journal.jsx";
 import { MarketStrip, Market, Seller, Lot } from "./market.jsx";
 import { Workshop } from "./workshop.jsx";
+import { groups, vehicleLabel, pagePath, categoryPath, directory, describe } from "./browse.js";
 const sbRoot = "";
+const initial = JSON.parse(document.getElementById("app").dataset.catalogue || "null");
+const landing = initial?.group ? initial : null;
+const browseLink = (group, key, market, info) => directory(group, { ...info, list: market || [] })
+  .find(item => (item.filter.brand || item.filter.vehicle) === key)?.path;
+
+function BrowseMenu() {
+  return (
+    <nav className="catalogueNav wrap" aria-label="Browse spare parts">
+      {Object.entries(groups).map(([key, [title]]) => (
+        <a key={key} href={"/" + key}>{title}<ChevronRight size={15}/></a>
+      ))}
+    </nav>
+  );
+}
+function Directory() {
+  const { group, rows } = landing;
+  const { heading, desc } = describe(group);
+  return <section className="directory">
+    <nav className="crumb" aria-label="Breadcrumb">
+      <a href="/">Home</a><ChevronRight />{groups[group][0]}
+    </nav>
+    <h1>{heading}</h1>
+    <p className="catalogueIntro">{desc}</p>
+    <div className="catalogueGrid">{rows.map(({name, n, path, filter}) =>
+      <a key={path} href={path}>
+        {group === "categories" && <img width="60" height="60" src={"/sb-store/part-" + filter.cat + ".webp"} alt=""/>}
+        <span>{name}{n > 0 && <small>{fmt(n)} parts</small>}</span>
+        <ChevronRight size={18}/>
+      </a>)}
+    </div>
+  </section>;
+}
 const ctx = createContext(null);
 export const useShop = () => useContext(ctx);
-const models = { 2518: "Tata LPK 2518 TC BS III", "2528C": "BharatBenz 2528C" };
 function Field({ title, children, ...props }) {
   return (
     <label className="field">
@@ -218,7 +250,6 @@ function Save({ p }) {
     </button>
   );
 }
-const vehicleLabel = (k) => (Object.hasOwn(models, k) ? models[k] : k);
 const recent = () => {
   try {
     return JSON.parse(sessionStorage.getItem("sb-recent") || "[]")
@@ -1019,6 +1050,7 @@ function Brands() {
   const list = market || ["T", "B", "S", "F"].map((b) => ({ b }));
   if (!list.length) return null;
   const matches = list.filter(({ b }) => norm(names(b)).includes(norm(q)));
+  const paths = new Map(directory("brands", { ...info, list }).map(e => [e.filter.brand, e.path]));
   return (
     <section className="block brandSection" id="brands">
       <div className="between">
@@ -1047,8 +1079,11 @@ function Brands() {
             const exact = discount > 0 && discount === off;
             const title = off ? (exact ? "" : "Up to ") + off + "% off" : "";
             const count = info.counts[b] || 0;
+            const href = production ? paths.get(b) : undefined;
+            const Tile = href ? "a" : "button";
             return (
-              <button
+              <Tile
+                href={href}
                 className={"brandtile" + (off ? " hasDeal" : "")}
                 key={b}
                 aria-label={
@@ -1057,7 +1092,7 @@ function Brands() {
                   (title || "catalogue") +
                   (onRequest ? " on enquiry" : "")
                 }
-                onClick={() =>
+                onClick={href ? undefined : () =>
                   !count && production
                     ? open("brandRequest", { b })
                     : filter({ brand: b, scope: "brand" })
@@ -1077,7 +1112,7 @@ function Brands() {
                   </span>
                   {onRequest && <small className="askRate">On enquiry</small>}
                 </div>
-              </button>
+              </Tile>
             );
           })}
       </div>
@@ -1278,12 +1313,13 @@ function Home({ featured }) {
         <div className="partsTypes">
           {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
             .slice(0, all ? 12 : 6)
-            .map((i) => (
-              <button key={i} onClick={() => filter({ cat: i })}>
+            .map((i) => {
+              const Tile = production && !veh ? "a" : "button";
+              return <Tile key={i} {...(Tile === "a" ? { href: categoryPath(i) } : { onClick: () => filter({ cat: i }) })}>
                 <img src={"/sb-store/part-" + i + ".webp"} alt="" />
                 <span>{cats[i]}</span>
-              </button>
-            ))}
+              </Tile>;
+            })}
         </div>
       </section>
       {featured.length > 0 && (
@@ -1318,7 +1354,10 @@ function Home({ featured }) {
 function Records({ saved = false }) {
   const { params, filter, veh, open, db, v, setVeh, brandMap, market, info } =
     useShop();
-  const [res, set] = useS(null),
+  const shelf = !saved && landing?.entry ? landing : null;
+  const copy = shelf && describe(shelf.group, shelf.entry, shelf.page);
+  const snapshot = !db.region && shelf ? shelf.result : null;
+  const [res, set] = useS(snapshot),
     [err, fail] = useS(""),
     [rows, layout] = useS(false);
   const vehicle = params.scope === "brand" ? "" : veh;
@@ -1338,7 +1377,7 @@ function Records({ saved = false }) {
   }
   useE(() => {
     const abort = new AbortController();
-    set(null);
+    set(snapshot);
     fail("");
     get(
       saved
@@ -1349,11 +1388,12 @@ function Records({ saved = false }) {
             page,
             brand: params.brand || "",
             vehicle,
+            ...(shelf?.group === "vehicles" ? { fit: "listed" } : {}),
           },
       abort.signal,
     )
       .then((d) => {
-        if (!abort.signal.aborted) set(d);
+        if (!abort.signal.aborted && (!snapshot || !d.unavailable)) set(d);
       })
       .catch((e) => {
         if (!abort.signal.aborted) fail(e.message);
@@ -1383,12 +1423,16 @@ function Records({ saved = false }) {
       <div className="crumb">
         <a href={sbRoot + "/"}>Home</a>
         <ChevronRight />
-        {saved ? "Saved parts" : "Catalogue"}
+        {shelf ? <>
+          <a href={"/" + shelf.group}>{groups[shelf.group][0]}</a><ChevronRight/>
+          {page ? <><a href={shelf.entry.path}>{shelf.entry.name}</a><ChevronRight/>Page {page + 1}</> : shelf.entry.name}
+        </> : saved ? "Saved parts" : "Catalogue"}
       </div>
       <div className="findLine">
-        <h1>{heading}</h1>
+        <h1>{copy?.heading || heading}</h1>
         {!saved && <SearchBar value={params.q} />}
       </div>
+      {copy && <p className="catalogueIntro">{copy.desc}</p>}
       {rate > 0 && !saved && (
         <div className="brandBanner">
           <Percent size={23} />
@@ -1528,7 +1572,13 @@ function Records({ saved = false }) {
       ) : res.list.length ? (
         <>
           <CatalogCards list={res.list} rows={rows} />
-          {(page > 0 || res.more) && (
+          {shelf && (page > 0 || res.more) ? (
+            <nav className="paging" aria-label="Catalogue pages">
+              {page > 0 && <a href={pagePath(shelf.entry.path, page - 1)}><ChevronLeft />Previous</a>}
+              <span>Page {page + 1}</span>
+              {res.more && <a href={pagePath(shelf.entry.path, page + 1)}>Next<ChevronRight /></a>}
+            </nav>
+          ) : (page > 0 || res.more) && (
             <div className="paging">
               <button
                 disabled={!page}
@@ -1591,7 +1641,8 @@ function Records({ saved = false }) {
 }
 
 function Detail({ initial }) {
-  const { db, post, v, open, go, filter, veh, notify } = useShop();
+  const { db, post, v, open, go, filter, veh, notify, market, info } = useShop();
+  const brandHref = production && browseLink("brands", initial.b, market, info);
   const p = initial,
     [qty, setQty] = useS(1),
     [similar, list] = useS([]);
@@ -1636,7 +1687,10 @@ function Detail({ initial }) {
       <div className="crumb">
         <a href={sbRoot + "/"}>Home</a>
         <ChevronRight />
-        <button onClick={() => filter({ cat: p.cat })}>{cats[p.cat]}</button>
+        {production && categoryPath(p.cat) ? <>
+          <a href="/categories">Categories</a><ChevronRight />
+          <a href={categoryPath(p.cat)}>{cats[p.cat]}</a>
+        </> : <button onClick={() => filter({ cat: p.cat })}>{cats[p.cat]}</button>}
         <ChevronRight />
         {p.pn}
       </div>
@@ -1648,12 +1702,10 @@ function Detail({ initial }) {
         </div>
         <div className="spec">
           <div className="between">
-            <button
-              className="eyebrow"
-              onClick={() => filter({ brand: p.b, scope: "brand" })}
-            >
-              {names(p.b)}
-            </button>
+            {brandHref ? <a className="eyebrow" href={brandHref}>{names(p.b)}</a> :
+              <button className="eyebrow" onClick={() => filter({ brand: p.b, scope: "brand" })}>
+                {names(p.b)}
+              </button>}
             <CompareButton p={p} />
           </div>
           <h1>{productTitle(p)}</h1>
@@ -1677,10 +1729,11 @@ function Detail({ initial }) {
             <Truck size={21} />
             <div>
               <b>
-                {p.vehicle
-                  ? "Listed for " +
-                    (p.models || [p.vehicle]).map(vehicleLabel).join(", ")
-                  : "Vehicle fit needs confirmation"}
+                {p.vehicle ? <>Listed for {(p.models || [p.vehicle]).map((key, i) => {
+                  const href = production && browseLink("vehicles", key, market, info);
+                  return <span key={key}>{i > 0 && ", "}{href
+                    ? <a className="link" href={href}>{vehicleLabel(key)}</a> : vehicleLabel(key)}</span>;
+                })}</> : "Vehicle fit needs confirmation"}
               </b>
               <small>
                 {veh && !(p.models || [p.vehicle]).includes(veh)
@@ -2576,12 +2629,13 @@ function Clear() {
   );
 }
 function Product({ id }) {
-  const { v } = useShop();
-  const [data, set] = useS(null);
+  const { v, db } = useShop();
+  const snapshot = !db.region && initial?.item?.id === id ? initial : null;
+  const [data, set] = useS(snapshot);
   useE(() => {
     let active = true;
     get({ op: "one", id }).then((result) => {
-      if (active) set(result);
+      if (active && (!snapshot || !result.unavailable)) set(result);
     });
     return () => {
       active = false;
@@ -2777,6 +2831,7 @@ function Store() {
       sbRoot +
       "/" +
       (page === "home" ? "" : "?" + new URLSearchParams({ view: page, ...p }));
+    if (production && (initial || location.pathname !== "/")) return location.assign(url);
     history.pushState({}, "", url);
     window.scrollTo(0, 0);
   };
@@ -2790,6 +2845,10 @@ function Store() {
       localStorage.setItem("sb-car", k);
     } catch {}
     vehicle(k);
+    if (production && k && !stay && view !== "search") {
+      const href = browseLink("vehicles", k, market, info);
+      if (href) return location.assign(href);
+    }
     if (!stay)
       filter(
         view === "search"
@@ -2811,6 +2870,14 @@ function Store() {
       vehicle(page === "search" && p.vehicle ? p.vehicle : saved);
       const path = location.pathname;
       let next = ["search", "saved"].includes(page) ? page : "home";
+      if (landing && landing.path === path) {
+        const f = landing.entry?.filter || {};
+        vehicle(f.vehicle || "");
+        setParams({ ...f, page: landing.page || 0, scope: f.vehicle ? "" : "brand" });
+        route(landing.entry ? "search" : "directory");
+        close();
+        return;
+      }
       if (production && /^\/(market|sell)\/?$/.test(path))
         next = path.split("/")[1];
       else if (production && path === "/privacy") next = "privacy";
@@ -2946,6 +3013,9 @@ function Store() {
     scrap: () =>
       location.assign((production ? "" : LIVE) + "/market?kind=Scrap"),
   };
+  useE(() => {
+    if (version && view !== "loading") document.getElementById("catalogue-start")?.remove();
+  }, [version, view]);
   if (production && !version)
     return (
       <main className="wrap">
@@ -2983,6 +3053,7 @@ function Store() {
         {view === "sell" && <Seller />}
         {view === "market" && <Market />}
         {view === "home" && <Home featured={parts} />}
+        {view === "directory" && <Directory />}
         {view === "search" && <Records />}
         {view === "saved" && <Records saved />}
         {view === "part" && <Product key={params.id} id={params.id} />}
@@ -3039,6 +3110,7 @@ function Store() {
           </div>
         </Panel>
       )}
+      {production && <BrowseMenu />}
       <PageFoot ctx={links} />
       {Dialog && (
         <Panel

@@ -9,7 +9,7 @@ const headers = {
 };
 const reply = (data, status = 200) => Response.json(data, { headers, status });
 const operations = {
-  "": { q: 90, brand: 80, vehicle: 80, cat: 2, page: 5 },
+  "": { q: 90, brand: 80, vehicle: 80, cat: 2, page: 5, fit: 6 },
   one: { id: 150 },
   items: { ids: 4000 },
   brands: {},
@@ -31,6 +31,7 @@ export function upstream(url) {
     )
       return null;
     if (!val) continue;
+    if (key === "fit" && val !== "listed") return null;
     if (["cat", "page"].includes(key) && !/^\d+$/.test(val)) return null;
     if (key === "ids" && val.split("|").length > 40) return null;
     dest.searchParams.set(key, val);
@@ -134,7 +135,7 @@ export default {
       return Response.redirect(url.href, 308);
     }
     if (url.pathname !== "/api/catalogue") {
-      if (url.origin === "https://sparebucket.in") return live(request, env);
+      if (url.origin === "https://sparebucket.in") return live(request, env, sanitize);
       if (url.pathname.startsWith("/api/") || url.pathname === "/admin")
         return reply({}, 404);
       return env.ASSETS.fetch(request);

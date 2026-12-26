@@ -128,7 +128,7 @@ nav,
 .filters,
 .filters button,
 .paging,
-.paging button,
+.paging :is(button,a),
 .crumb,
 .step,
 .costrow,
@@ -176,7 +176,7 @@ footer button:hover,
 .crumb button:hover,
 .crumb a:hover,
 .filters button:hover,
-.paging button:hover {
+.paging :is(button,a):hover {
   color: var(--orange);
 }
 .tools {
@@ -1081,7 +1081,7 @@ aside button.active {
   justify-content: center;
   margin-top: 25px;
 }
-.paging button {
+.paging :is(button,a) {
   gap: 5px;
 }
 .paging svg {
@@ -3351,7 +3351,7 @@ body {
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: clamp(12px, 1.25vw, 22px);
 }
-.partsTypes button {
+.partsTypes :is(button,a) {
   display: block;
   border-radius: 13px;
   position: relative;
@@ -3370,17 +3370,17 @@ body {
   z-index: -2;
   transition: transform 0.25s ease;
 }
-.partsTypes button:before {
+.partsTypes :is(button,a):before {
   content: "";
   position: absolute;
   inset: 0;
   background: linear-gradient(0deg, #071321f5, #09172891 27%, #0e1f3408 65%);
   z-index: -1;
 }
-.partsTypes button:hover img {
+.partsTypes :is(button,a):hover img {
   transform: scale(1.06);
 }
-.partsTypes button span {
+.partsTypes :is(button,a) span {
   position: absolute;
   inset: auto 9px 16px 17px;
   font-weight: 660;
@@ -3781,7 +3781,7 @@ body:has(.compareTray) .toast {
   .front .branddeal span {
     font-size: 0.85rem;
   }
-  .partsTypes button span {
+  .partsTypes :is(button,a) span {
     left: 12px;
   }
 }
@@ -3832,7 +3832,7 @@ body:has(.compareTray) .toast {
   .partsTypes {
     grid-template-columns: repeat(3, 1fr);
   }
-  .partsTypes button {
+  .partsTypes :is(button,a) {
     min-height: 168px;
   }
   .shopResults .filters .sbox {
@@ -4182,18 +4182,18 @@ body:has(.compareTray) .toast {
   .partsTypes {
     gap: 9px;
   }
-  .partsTypes button {
+  .partsTypes :is(button,a) {
     min-height: clamp(106px, 27vw, 148px);
     border-radius: 10px;
   }
-  .partsTypes button span {
+  .partsTypes :is(button,a) span {
     font-size: 0.88rem;
     bottom: 11px;
     left: 9px;
     right: 6px;
     overflow-wrap: anywhere;
   }
-  .partsTypes button:before {
+  .partsTypes :is(button,a):before {
     background: linear-gradient(
       to top,
       #071523f5,
@@ -4519,7 +4519,7 @@ body:has(.compareTray) .toast {
   .front .brandtile .mark-B {
     font-size: 0.75rem;
   }
-  .partsTypes button span {
+  .partsTypes :is(button,a) span {
     font-size: 0.81rem;
     left: 6px;
   }
