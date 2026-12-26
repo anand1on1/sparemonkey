@@ -226,6 +226,13 @@ export class Commerce {
   getReview() {
     if (this.reviewCache) return this.reviewCache;
     const r = { ...this.store.record(this.base, "catalogue/reviewSource") };
+    r.catalogueTotal =
+      Object.values(this.summary.brands || {}).reduce((a, b) => a + b, 0) +
+      this.directory.total;
+    for (const [id, p] of this.overrides) {
+      if (this.basePart(id)) r.catalogueTotal--;
+      if (!p.hidden) r.catalogueTotal++;
+    }
     r.links = [
       ...this.db.imports
         .filter((i) => i.enabled)

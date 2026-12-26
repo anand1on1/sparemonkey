@@ -618,7 +618,13 @@ export default function Importer() {
             {x.directory && " · " + fmt(x.priced) + " priced "}
             {x.effective && " · Effective " + x.effective}{" "}
             {x.added > 0 && " · Created " + fmt(x.added)} ·{" "}
-            {x.enabled ? "Enabled" : "Disabled"}
+            {!x.enabled
+              ? "Disabled"
+              : x.directory
+                ? db.imports.find((i) => i.directory && i.enabled) === x
+                  ? "Live"
+                  : "Previous version"
+                : "Enabled"}
           </small>
         </div>
       ))}

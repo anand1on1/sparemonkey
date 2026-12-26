@@ -388,7 +388,7 @@ export function manage(shop, op, a) {
       if (
         !safeBrand(brand) ||
         !norm(num) ||
-        /[|?#~]/.test(num) ||
+        /[|?~]/.test(num) ||
         seen.has(partId)
       )
         continue;
@@ -433,6 +433,11 @@ export function manage(shop, op, a) {
         if (manual || +x[key] > 0) {
           const value = +x[key] || 0;
           check(value >= 0 && value < 1e9);
+          if (key === "mrp" && part.mrp !== Math.round(value * 100) / 100) {
+            delete part.listPrice;
+            delete part.priceHigh;
+            delete part.edition;
+          }
           part[key] = Math.round(value * 100) / 100;
         }
       if (

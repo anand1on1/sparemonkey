@@ -1693,11 +1693,6 @@ function Detail({ initial }) {
               </small>
             </div>
           </div>
-          {p.catalogueDetail && (
-            <p style={{ overflowWrap: "anywhere" }}>
-              <b>Catalogue details</b> · {p.catalogueDetail}
-            </p>
-          )}
           <div className="detailLocation">
             <MapPin size={17} />
             <Delivery compact />
@@ -1723,11 +1718,8 @@ function Detail({ initial }) {
               </span>
             </div>
           )}
-          {!p.sale && (p.edition || p.listPrice > 0) && (
-            <p className="ratehint">
-              {p.priceHigh ? "Prices vary by variant. " : ""}Confirm today’s
-              price and fit before ordering.
-            </p>
+          {!p.sale && p.priceHigh > 0 && (
+            <p className="ratehint">Prices vary by variant.</p>
           )}
           {p.onRequest > 0 && !p.discount && (
             <div className="ratehint">
@@ -1785,25 +1777,28 @@ function Detail({ initial }) {
       </div>
       <section className="block fit">
         <h2>Catalogue details</h2>
-        {p.fit?.length ? (
-          p.fit.map((f, i) => (
-            <div key={i} className="record">
-              <b>{label(f[1])}</b>
-              <span>
-                {f[4]} {f[3] && " · " + f[3]}
-              </span>
-              <small>
-                {f[5] ? f[5] + " · " : ""}Page {f[0]}
-                {f[2] ? " · Assembly quantity " + f[2] : ""}
-              </small>
-            </div>
-          ))
-        ) : (
-          <p>
-            Exact fit depends on your vehicle and variant. Include the chassis
-            details in your enquiry.
-          </p>
+        {p.catalogueDetail && (
+          <p style={{ overflowWrap: "anywhere" }}>{p.catalogueDetail}</p>
         )}
+        {p.fit?.length
+          ? p.fit.map((f, i) => (
+              <div key={i} className="record">
+                <b>{label(f[1])}</b>
+                <span>
+                  {f[4]} {f[3] && " · " + f[3]}
+                </span>
+                <small>
+                  {f[5] ? f[5] + " · " : ""}Page {f[0]}
+                  {f[2] ? " · Assembly quantity " + f[2] : ""}
+                </small>
+              </div>
+            ))
+          : !p.catalogueDetail && (
+              <p>
+                Exact fit depends on your vehicle and variant. Include the
+                chassis details in your enquiry.
+              </p>
+            )}
         {p.links?.length > 0 && (
           <>
             <h3>Reviewed references</h3>

@@ -77,8 +77,7 @@ import MarketDesk from "./market-desk";
 import Importer from "./upload";
 import { Promotions, NewBrand, DiscountEdit, VendorEdit } from "./promotions";
 const ctx = createContext(null),
-  sbRoot = "/shop",
-  summary = { total: 228403 };
+  sbRoot = "/shop";
 export const useShop = () => useContext(ctx);
 const form = (e) => {
   e.preventDefault();
@@ -1275,7 +1274,13 @@ function Products() {
             <div className="grow">
               <b>{productTitle(p)}</b>
               <small>
-                {names(p.b)} · {p.pn} · MRP {money(p.mrp)}{" "}
+                {names(p.b)} · {p.pn} ·{" "}
+                {p.listPrice
+                  ? "Catalogue " +
+                    money(p.listPrice) +
+                    (p.priceHigh ? " – " + money(p.priceHigh) : "")
+                  : "MRP " + money(p.mrp)}
+                {p.edition ? " · " + p.edition : ""}{" "}
                 {p.hidden
                   ? " · Hidden"
                   : p.sale
@@ -1444,6 +1449,7 @@ function Admin() {
       Number.isInteger(+params.tab)
         ? Number(params.tab)
         : 0,
+    activeCatalogue = db.imports?.find((i) => i.enabled && i.directory),
     jump = (tab) => go("admin", { tab });
   if (db.manager === false)
     return (
@@ -1481,7 +1487,7 @@ function Admin() {
             <div className="stack">
               <div className="metrics">
                 {[
-                  ["Base catalogue", fmt(summary.total), 1],
+                  ["Catalogue parts", fmt(review.catalogueTotal), 1],
                   [
                     "Pending flags",
                     review.flags.length -
@@ -1514,6 +1520,15 @@ function Admin() {
                 </button>
               </div>
               {[
+                ...(activeCatalogue
+                  ? [
+                      [
+                        activeCatalogue.file,
+                        fmt(activeCatalogue.count) + " parts",
+                        fmt(activeCatalogue.priced) + " with reference prices",
+                      ],
+                    ]
+                  : []),
                 [
                   "Tata Motors price list",
                   "2,25,171 passed basic checks",
