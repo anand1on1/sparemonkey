@@ -330,6 +330,9 @@ test("Prepared public directory stages privately, seals, searches and rolls back
     assert.equal(p.mrp, 101);
     assert(!("cost" in p || "refs" in p));
   }
+  const model = { brand: "SKF", vehicle: "Sample vehicle" };
+  assert.equal(read(model).list.length, 1);
+  assert.equal(read({ ...model, fit: "listed" }).list.length, 0);
   const [filter] = read({ q: "Bosch" }).list;
   assert.equal(filter.priceHigh, 150);
   assert.equal(filter.listPrice, 100);

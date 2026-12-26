@@ -278,6 +278,18 @@ export class ShopDB {
       out.splice(0, len);
       skip -= len;
     }
+    // Resolve sparse edits against sorted block boundaries. Loading every
+    // skipped block for page 1000 would exhaust the text search budget.
+    const changed = new Set();
+    if (!q) for (const id of query.exclude || []) {
+      let lo = 0, hi = starts.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (starts[mid] <= id) lo = mid + 1;
+        else hi = mid;
+      }
+      if (lo) changed.add(lo - 1);
+    }
     for (
       let i = 0;
       i < (first?.length ?? manifest.counts.parts) && out.length < 13;
@@ -285,11 +297,11 @@ export class ShopDB {
     ) {
       const n = first ? first[i] : i;
       if (filters.some((set) => !set.has(n))) continue;
-      if (!q && skip && !query.exclude?.size) {
+      if (!q && skip && !changed.has(Math.floor(n / size))) {
         skip--;
         continue;
       }
-      if (cache.size > 96) break;
+      if (q && cache.size > 96) break;
       const p = row(n);
       if (query.exclude?.has(p[0])) continue;
       const haystack = (p[3] + " " + p[2] + " " + p[9]).toUpperCase();

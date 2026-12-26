@@ -555,7 +555,8 @@ export class Commerce {
     const limit = page * 12 + 13,
       exclude = new Set([...front, ...this.overrides.keys()]);
     const all = !q && !vehicle && !brand && cat === "";
-    const supplement = this.directory.find({
+    // A fitment page must not treat a number in a supplier description as a model mapping.
+    const supplement = p.vehicle && p.fit === "listed" ? [] : this.directory.find({
       q: !p.vehicle && vehicle ? original : q,
       brand,
       vehicle: p.vehicle || "",
@@ -584,7 +585,9 @@ export class Commerce {
       vehicle,
       cat,
       page,
-      exclude: new Set([...front, ...this.overrides.keys()]),
+      // Supplemental brands have disjoint IDs. Only base matches and overrides
+      // need exclusion when paging through the base index.
+      exclude,
       before: [...front],
     });
     return {
