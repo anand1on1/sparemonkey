@@ -276,3 +276,58 @@ a.tataLink:hover { background:#e6ebfe; }
   .lcv .catalogueGrid { grid-template-columns:1fr; }
   .lcv .catalogueGrid a { padding:16px; }
 }
+
+/* Catalogue pages for individual vehicle models */
+.modelLookup, .modelLookup label, .modelHead form, .modelHeading, .modelFoot, .modelSiblings div {
+  display:flex; align-items:center; gap:14px;
+}
+.modelLookup { margin:24px 0; flex-wrap:wrap; color:var(--sub); }
+.modelLookup label { flex:1 1 240px; max-width:520px; border:1px solid #cbd4e2; border-radius:12px; padding:13px 16px; }
+.modelLookup input, .modelHead input { flex:1; background:transparent; border:0; min-width:0; color:var(--ink); outline:0; font-size:1rem; }
+.modelLookup label:focus-within, .modelHead form:focus-within { outline:3px solid #948bea; outline-offset:2px; }
+.modelLookup button, .modelHeading a, .modelFoot a, .modelSiblings a { color:var(--violet); font-weight:700; }
+.modelHead {
+  display:grid; grid-template-columns:minmax(0,1.85fr) minmax(255px,1fr); align-items:center;
+  gap:clamp(26px,5vw,78px); padding:clamp(22px,3.5vw,54px); border-radius:22px;
+  color:white; background:linear-gradient(118deg,#14243c 5%,#232e59 72%,#3a3974);
+}
+.modelMake { color:#b9caff; font:750 .8rem/1.4 var(--head); letter-spacing:.1em; text-transform:uppercase; }
+.modelMake span { color:#939ee1; margin:0 5px; }
+.modelHead h1 { color:white; font:800 clamp(1.7rem,3vw,2.85rem)/1.18 var(--head); margin:14px 0 10px; letter-spacing:-.035em; }
+.modelHead p { margin:0 0 25px; color:#e1e8ff; font-size:1.06rem; }
+.modelHead form { background:white; gap:4px; border-radius:12px; padding:6px 6px 6px 18px; }
+.modelHead button { background:var(--violet); color:#fff; padding:12px 22px; font-weight:700; border-radius:9px; }
+.modelHead button:hover { background:#3e33ae; }
+.modelFacts { padding-left:clamp(24px,3vw,52px); border-left:1px solid #ffffff40; }
+.modelFacts dl { margin:0 0 14px; }
+.modelFacts dl div { display:flex; justify-content:space-between; gap:10px; align-items:baseline; padding:9px 0; border-bottom:1px solid #ffffff25; }
+.modelFacts dt { font-size:.97rem; color:#dbe2ff; }
+.modelFacts dd { margin:0; text-align:right; font:750 1.08rem var(--head); }
+.modelFacts > a { font-size:.94rem; font-weight:650; color:white; text-decoration:underline; text-underline-offset:4px; }
+.modelHeading { flex-wrap:wrap; justify-content:space-between; margin:38px 0 20px; gap:8px; }
+.modelPage h2 { font:800 clamp(1.24rem,2vw,1.65rem)/1.3 var(--head); margin:0; color:var(--ink); letter-spacing:-.025em; }
+.modelPage section { scroll-margin-top:20px; }
+.modelPage .catalogueGrid { grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr)); }
+.modelPage .catalogueGrid a { min-height:146px; gap:18px; }
+.modelPage .catalogueGrid img { flex:none; }
+.modelPage .catalogueGrid small { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-size:.92rem; }
+.modelPage .catalogueGrid a:is(:hover,:focus-visible) { background:#f8f9ff; }
+.modelPage .modelNote { max-width:none; padding:17px 20px; background:#f2f6fa; border-radius:12px; }
+.modelSiblings { margin:36px 0; }
+.modelSiblings div, .modelFoot { flex-wrap:wrap; margin-top:18px; }
+.modelSiblings a { padding:12px 16px; border:1px solid #dce0f2; border-radius:12px; }
+.modelFoot { gap:14px 30px; padding:22px 0; border-top:1px solid var(--line); }
+.modelPage a:not(.catalogueGrid a,.lcvParts a):hover { text-decoration:underline; }
+@media(max-width:800px){
+  .modelHead { grid-template-columns:minmax(0,1fr); gap:16px; }
+  .modelFacts { border:0; padding:0; }
+  .modelFacts dl { display:grid; grid-template-columns:1fr 1fr; gap:10px 16px; }
+  .modelFacts dl div { display:grid; gap:4px; padding:5px 0; }
+  .modelFacts dd { text-align:left; }
+  .modelFacts dt { font-size:.88rem; }
+  .modelHead form { padding-left:11px; }
+  .modelHead button { padding:10px 14px; }
+  .modelPage .catalogueGrid a { min-height:108px; gap:12px; }
+  .modelPage .catalogueGrid img { width:56px; height:56px; }
+  .modelHeading { margin:28px 0 14px; }
+}

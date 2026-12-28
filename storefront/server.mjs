@@ -129,7 +129,13 @@ export function sanitize(op, body) {
         typeof v[0] === "string" &&
         Number.isInteger(v[1]),
     );
-    return { list, counts, vehicles, ...(body.tataLCV === true ? {tataLCV:true} : {}) };
+    const tataModels = body.tataLCV === true && Array.isArray(body.tataModels)
+      ? body.tataModels.filter(row => Array.isArray(row) && row.length === 3 &&
+        typeof row[0] === "string" && row[0].length <= 90 &&
+        typeof row[1] === "string" && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(row[1]) &&
+        Number.isSafeInteger(row[2]) && row[2] > 0).slice(0,150)
+      : [];
+    return { list, counts, vehicles, ...(body.tataLCV === true ? {tataLCV:true,tataModels} : {}) };
   }
   return {
     list: body.list.map(part).filter(Boolean),

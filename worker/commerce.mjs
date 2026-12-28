@@ -472,7 +472,10 @@ export class Commerce {
     }
     return {
       counts,
-      ...(this.manual ? {tataLCV:true} : {}),
+      ...(this.manual ? {
+        tataLCV:true,
+        tataModels:this.catalogueCache.tataModels ??= this.manual.modelIndex(this.overrides),
+      } : {}),
       vehicles: Object.entries(vehicles).filter(([, n]) => n > 0),
       list: list.sort(
         (a, b) =>

@@ -287,7 +287,8 @@ export async function live(request, env, sanitize) {
       canonical = domain + path,
       rich = "", body = "", initial = null;
     if (isLCV) {
-      const result = await lcvPage(path, u.searchParams.get("q") || "", p => catalogue(env,p));
+      const result = await lcvPage(path, u.searchParams.get("q") || "",
+        p => catalogue(env,p), u.searchParams.get("view"));
       if (!result) return new Response("Catalogue page not found", {status:404});
       ({title,desc,body,rich} = result);
     } else if (browse) {

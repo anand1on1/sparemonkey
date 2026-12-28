@@ -33,3 +33,50 @@ test("LCV routes link canonical products, cite assemblies and separate filtered 
   assert.match(search,/noindex,follow/);
   assert.doesNotMatch(search,/<script>/);
 });
+
+test("model directory, individual pages and sitemap agree on a single canonical path",async()=>{
+  const models=[["Demo A","one",98],["Demo B","two",41]];
+  const modelEnv={...env,SHOP:{fetch(target){
+    const p=new URL(target).searchParams;
+    if(p.get("op")==="brands")return Response.json({...api.brands,tataLCV:true,
+      tataModels:[...models,["PRIVATE","../admin",2],["Hidden","hidden",0]]});
+    if(p.get("op")!=="tataLCV")return env.SHOP.fetch(target);
+    if(!p.has("page"))return Response.json({paths:[base,...models.map(m=>base+"/"+m[1])],ids:[]});
+    const selected=models.find(m=>m[1]===p.get("model"));
+    if(!selected)return Response.json(null);
+    const [model,slug,total]=selected;
+    const fields={model,total,page:Number(p.get("page")),tag:"Test & trial"};
+    if(p.get("view")==="parts")return Response.json({...fields,cards:[],pages:3,rows:[["0000001","Trial part","Controls"]]});
+    return Response.json({...fields,cards:[["Brakes","Controls","brakes",total,1]],
+      profile:{years:[2011],tables:2,samples:[["0000001","Trial part","Brakes","Controls"]],related:[]}});
+  }}};
+  const request=path=>worker.fetch(new Request(origin+path),modelEnv);
+  const html=async path=>(await request(path)).text();
+  const vehicleHub=await html("/vehicles");
+  assert.doesNotMatch(vehicleHub,/PRIVATE|Hidden/);
+  const map=await html("/sitemap-tata-lcv.xml");
+  const genericMap=await html("/sitemap-catalogue.xml");
+  for(const [name,key,n] of models) {
+    const path=base+"/"+key;
+    assert.ok(vehicleHub.includes('href="'+path+'"'));
+    assert.equal(map.split("<loc>"+origin+path+"</loc>").length,2);
+    assert.ok(!genericMap.includes(path));
+    const body=await html(path);
+    assert.ok(body.includes('<h1>Tata '+name+' spare parts</h1>'));
+    assert.ok(body.includes('rel="canonical" href="'+origin+path+'"'));
+    assert.ok(body.includes(n+" part numbers"));
+    assert.ok(body.includes('action="'+path+'"'));
+    assert.ok(body.includes('href="'+path+'/brakes"'));
+    assert.ok(body.includes('href="/part/T~0000001"'));
+    assert.ok(body.includes('href="'+path+'?view=parts"'));
+    assert.match(body,/Test &amp; trial/);
+    assert.doesNotMatch(body,/noindex|type="module"/);
+    const schemas=Array.from(body.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g),m=>JSON.parse(m[1]));
+    assert.equal(schemas.find(o=>o["@type"]==="CollectionPage").about.model,name);
+  }
+  assert.equal((await request(base+"/unknown")).status,404);
+  const list=await html(base+"/one/page/2?view=parts");
+  assert.match(list,/noindex,follow/);
+  assert.ok(list.includes('href="'+base+'/one/page/3?view=parts"'));
+  assert.ok(list.includes('href="'+base+'/one?view=parts"'));
+});

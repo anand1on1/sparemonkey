@@ -38,6 +38,11 @@ export async function browsePage(path, read) {
   if (page > 50000) return null;
   const info = group === "categories" ? {} : await read({ op:"brands" });
   const rows = directory(group, info);
+  // Use the same model URLs in both directories. The LCV sitemap already contains them.
+  if (group === "vehicles" && !slug && info.tataModels) {
+    for (const [model, key, n] of info.tataModels)
+      rows.push({name:"Tata " + model, path:lcvRoot + "/" + key, n, filter:{model:key}});
+  }
   const hub = "/" + group;
   const entry = slug ? rows.find(x => x.path === hub + "/" + slug) : null;
   if (!rows.length || (slug && !entry)) return null;
@@ -129,24 +134,30 @@ export function partPage(p, info) {
 }
 
 const lcvRoot = "/brands/tata-motors/lcv";
-export async function lcvPage(path, query, read) {
+export async function lcvPage(path, query, read, view = "") {
   const m = /^\/brands\/tata-motors\/lcv(?:\/(?!page\/)([a-z0-9-]+)(?:\/([a-z0-9-]+))?)?(?:\/page\/([1-9]\d{0,4}))?$/.exec(path);
   if (!m) return null;
   const [, model="", category="", number="1"] = m;
   const q = query.trim().slice(0,90);
-  const data = await read({op:"tataLCV",model,category,page:Number(number),q});
+  const fullList = model && !category && !q && view === "parts";
+  const data = await read({op:"tataLCV",model,category,page:Number(number),q,
+    ...(fullList ? {view:"parts"} : {})});
   if (!data) return null;
   const trail = [home,["Tata Motors","/brands/tata-motors"],["LCV",lcvRoot]];
   let base = lcvRoot;
   if (model) trail.push([data.model, base += "/" + model]);
   if (category) trail.push([data.category, base += "/" + category]);
+  if (fullList) trail.push(["All part numbers",base+"?view=parts"]);
+  else if (q) trail.push(["Search results",path+"?q="+encodeURIComponent(q)]);
   if (data.page > 1) trail.push(["Page " + data.page,path]);
   const {html,rich} = crumbs(trail);
+  if (model && !category && data.profile && !fullList && !q)
+    return modelPage(data,base,html,rich);
   const count = fmt(data.total) + (data.total === 1 ? " part number" : " part numbers");
   const heading = (model ? "Tata " + data.model + (category ? " · " + data.category : " spare parts")
     : "Tata Motors LCV parts catalogue") + (data.page > 1 ? " · Page " + data.page : "");
   const hint = !model ? "Choose a model to browse its parts. This collection includes related truck and bus variants."
-    : data.tag + (category ? ". Check the assembly dates and chassis code before ordering." : ". Choose a category to see part numbers.");
+    : data.tag + ((category || fullList || q) ? ". Check the assembly dates and chassis code before ordering." : ". Choose a category to see part numbers.");
   const desc = heading + ". " + count + ". " + hint;
   const picks = [];
   const cards = data.cards.map(([name,detail,slug,n,photo]) => {
@@ -163,7 +174,8 @@ export async function lcvPage(path, query, read) {
     return '<a href="' + escape(href) + '"><b>' + escape(pn) + '</b><span>' +
       escape(name) + '<small>' + escape(section) + '</small></span><i aria-hidden="true">→</i></a>';
   }).join("");
-  const link = n => base + (n > 1 ? "/page/" + n : "") + (q ? "?q=" + encodeURIComponent(q) : "");
+  const link = n => base + (n > 1 ? "/page/" + n : "") +
+    (q ? "?q=" + encodeURIComponent(q) : fullList ? "?view=parts" : "");
   const paging = data.pages > 1 ? '<nav class="paging" aria-label="Catalogue pages">' +
     (data.page > 1 ? a(link(data.page-1),"← Previous") : "") +
     '<span>Page ' + data.page + ' of ' + data.pages + '</span>' +
@@ -172,9 +184,10 @@ export async function lcvPage(path, query, read) {
     '<input type="search" name="q" maxlength="90" aria-label="Search these parts" placeholder="Part number, name or assembly" value="' +
     escape(q) + '"><button type="submit">Search</button></form>';
   const intro = '<div class="lcvLead"><h1>' + escape(heading) + '</h1><p>' + escape(hint) + '</p>' + form + '</div>';
-  const sub = q ? "Results for “" + q + "”" : category ? "Parts by assembly" : model ? "Categories" : "Models";
+  const sub = q ? "Results for “" + q + "”" : fullList ? "All part numbers" :
+    category ? "Parts by assembly" : model ? "Categories" : "Models";
   const body = frame(html + '<main class="lcv">' + intro + '<div class="lcvSummary"><h2>' + escape(sub) +
-    '</h2><span>' + count + '</span>' + (q ? a(base,"Clear search") : "") + '</div>' +
+    '</h2><span>' + count + '</span>' + (q ? a(base,"Clear search") : fullList ? a(base,"Browse categories") : "") + '</div>' +
     (cards ? '<div class="catalogueGrid">' + cards + '</div>' : lines ? '<div class="lcvParts">' + lines + '</div>'
       : '<p>Try a shorter name or check the complete number on your part.</p>') + paging +
     '<p>' + (base === lcvRoot ? a("/brands/tata-motors","All Tata Motors parts") : a(lcvRoot,"Browse all models")) + '</p></main>');
@@ -184,4 +197,66 @@ export async function lcvPage(path, query, read) {
       "@type":"ListItem",position:i+1,name,url:origin + href,
     }))},
   })};
+}
+
+// A single permanent destination for each model, linked by the vehicle and LCV directories.
+function modelPage(data, base, breadcrumb, breadcrumbSchema) {
+  const {model,tag,total,cards,profile} = data;
+  const {years,tables,samples,related} = profile;
+  const name = "Tata " + model;
+  const heading = name + " spare parts";
+  const count = fmt(total) + (total === 1 ? " part number" : " part numbers");
+  const categories = cards.length + (cards.length === 1 ? " category" : " categories");
+  const desc = "Find " + count + " for the " + name + " across " + categories +
+    ". " + tag + ". Search by part number or assembly.";
+  const yearLabel = years.length > 1 ? "Catalogue editions" : "Catalogue edition";
+  const allParts = base + "?view=parts";
+  const items = [];
+  const tiles = cards.map(([category,topics,slug,n,photo]) => {
+    const href = base + "/" + slug;
+    items.push({"@type":"ListItem",position:items.length+1,name:category,url:origin + href});
+    const image = Number.isInteger(photo) && photo>=0 && photo<=12
+      ? '<img loading="lazy" alt="" width="68" height="68" src="/sb-store/part-' + photo + '.webp">' : "";
+    return '<a href="' + escape(href) + '">' + image +
+      '<span><strong>' + escape(category) + '</strong>' +
+      (topics ? '<small>' + escape(topics) + '</small>' : "") +
+      '<em>' + fmt(n) + (n===1 ? ' part' : ' parts') + ' →</em></span></a>';
+  }).join("");
+  const examples = samples.map(([pn,label,category,assembly]) =>
+    '<a href="' + escape(url("T~" + pn)) + '"><b>' + escape(pn) + '</b><span>' +
+    escape(label) + '<small>' + escape(category === assembly ? category : category + " · " + assembly) +
+    '</small></span><i aria-hidden="true">→</i></a>').join("");
+  const siblings = related.length
+    ? '<section class="modelSiblings"><h2>Other models in this series</h2><div>' +
+      related.map(([label,key]) => a(lcvRoot + "/" + key,"Tata " + label)).join("") + '</div></section>'
+    : "";
+  const body = '<main class="lcv modelPage">' +
+    '<section class="modelHead"><div class="modelIdentity">' +
+    '<div class="modelMake">Tata Motors <span> / </span> Parts catalogue</div>' +
+    '<h1>' + escape(heading) + '</h1><p>' + escape(tag) + '</p>' +
+    '<form role="search" method="get" action="' + escape(base) + '">' +
+    '<input type="search" name="q" maxlength="90" required aria-label="Search parts for ' + escape(name) +
+    '" placeholder="Part number, name or assembly"><button type="submit">Search</button></form></div>' +
+    '<div class="modelFacts"><dl>' +
+    '<div><dt>Part numbers</dt><dd>' + a(allParts,fmt(total) + " →") + '</dd></div>' +
+    '<div><dt>Categories</dt><dd>' + a("#categories",fmt(cards.length) + " →") + '</dd></div>' +
+    '<div><dt>Assembly tables</dt><dd>' + fmt(tables) + '</dd></div>' +
+    '<div><dt>' + yearLabel + '</dt><dd>' + escape(years.join(", ")) + '</dd></div>' +
+    '</dl>' + a(lcvRoot,"Change model") + '</div></section>' +
+    '<section id="categories"><div class="modelHeading"><h2>Browse by category</h2>' +
+    a(allParts, "View all " + count + " →") + '</div>' +
+    '<div class="catalogueGrid">' + tiles + '</div></section>' +
+    (examples ? '<section><div class="modelHeading"><h2>Part numbers from this catalogue</h2>' +
+    a(allParts,"See full list →") + '</div><div class="lcvParts">' + examples + '</div></section>' : "") +
+    '<p class="modelNote">Match the full part number and your vehicle’s chassis code before ordering. ' +
+    'A catalogue can cover more than one build date or variant.</p>' + siblings +
+    '<div class="modelFoot">' + a(lcvRoot,"All Tata LCV models") + a("/vehicles","All vehicle models") +
+    a("/brands/tata-motors","All Tata Motors parts") + '</div></main>';
+  return {body:frame(breadcrumb + body),desc,title:heading + " | SpareBucket",
+    rich:breadcrumbSchema + schema({
+      "@type":"CollectionPage",name:heading,description:desc,url:origin+base,
+      isPartOf:{"@type":"CollectionPage",name:"Tata Motors LCV parts catalogue",url:origin+lcvRoot},
+      about:{"@type":"Vehicle",name,model,manufacturer:{"@type":"Organization",name:"Tata Motors"}},
+      mainEntity:{"@type":"ItemList",numberOfItems:items.length,itemListElement:items},
+    })};
 }

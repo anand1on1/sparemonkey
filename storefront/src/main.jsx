@@ -92,6 +92,10 @@ function TataLink() {
 }
 function Directory() {
   const { group, rows } = landing;
+  const [search, setSearch] = useS("");
+  const matches = group === "vehicles" && search.trim()
+    ? rows.filter(row => search.trim().split(/\s+/).every(term => norm(row.name).includes(norm(term))))
+    : rows;
   const { heading, desc } = describe(group);
   return <section className="directory">
     <nav className="crumb" aria-label="Breadcrumb">
@@ -100,7 +104,16 @@ function Directory() {
     <h1>{heading}</h1>
     <p className="catalogueIntro">{desc}</p>
     {group !== "categories" && <TataLink/>}
-    <div className="catalogueGrid">{rows.map(({name, n, path, filter}) =>
+    {group === "vehicles" && <div className="modelLookup">
+      <label><Search size={19}/>
+        <input value={search} type="search" aria-label="Filter vehicle models"
+          placeholder="Search by model or variant" onChange={e => setSearch(e.target.value)}/>
+      </label>
+      <span role="status">{matches.length} {matches.length === 1 ? "model" : "models"}</span>
+      {search && <button onClick={()=>setSearch("")}>Clear</button>}
+    </div>}
+    {!matches.length && <p>Try a shorter model number or clear your search.</p>}
+    <div className="catalogueGrid">{matches.map(({name, n, path, filter}) =>
       <a key={path} href={path}>
         {group === "categories" && <img width="60" height="60" src={"/sb-store/part-" + filter.cat + ".webp"} alt=""/>}
         <span>{name}{n > 0 && <small>{fmt(n)} parts</small>}</span>
@@ -1268,7 +1281,9 @@ function Finder() {
               className="modelFinder"
               onSubmit={(e) => {
                 e.preventDefault();
-                if (model) setVeh(model);
+                const selected = info.tataModels?.find(([,slug]) => model === "lcv/" + slug);
+                if (selected) location.assign("/brands/tata-motors/lcv/" + selected[1]);
+                else if (model) setVeh(model);
               }}
             >
               <Truck size={23} />
@@ -1286,6 +1301,11 @@ function Finder() {
                     {vehicleLabel(key)} · {fmt(n)} in full shop
                   </option>
                 ))}
+                {!!info.tataModels?.length && <optgroup label="Tata Motors · LCV catalogue">
+                  {info.tataModels.map(([name,slug,n]) => (
+                    <option key={slug} value={"lcv/"+slug}>Tata {name} · {fmt(n)} parts</option>
+                  ))}
+                </optgroup>}
               </Select>
               <button className="btn primary">Find parts</button>
             </form>
@@ -2936,6 +2956,7 @@ function Store() {
       setMarket(r.list);
       updateInfo({
         tataLCV: r.tataLCV,
+        tataModels: r.tataModels,
         sample: !!r.sample,
         unavailable: r.unavailable,
         counts: r.counts,

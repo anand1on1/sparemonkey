@@ -120,7 +120,59 @@ export class TataManual {
   visible(overrides) {
     return [...this.added].filter(id=>!overrides.has(id));
   }
-  browse({model,category,q,page},overrides) {
+  // Only public facts from visible catalogue entries. No extra storage reads per model.
+  modelIndex(overrides) {
+    const rows=[];
+    for(const model of this.models) {
+      let n=0;
+      for(const id of model.ids) if(!overrides.get(id)?.hidden) n++;
+      if(n) rows.push([model.name,model.slug,n]);
+    }
+    return rows;
+  }
+  modelPage(selected,visible) {
+    const editions=new Set(), tables=new Set(), samples=[], seen=new Set();
+    const cards=[];
+    for(const [i,rows] of selected.groups) {
+      const [name,photo,slug]=this.groups[i];
+      let count=0, example, score=-1;
+      const topics=new Set();
+      for(const [id,refs] of rows) {
+        if(!visible(id)) continue;
+        count++;
+        for(const ref of refs) {
+          const [,,title,year,,code]=this.sections[ref];
+          editions.add(year);
+          tables.add(year+"/"+code);
+          if(title.toLowerCase()!==name.toLowerCase())topics.add(title);
+        }
+        // Prefer descriptive part names to generic fasteners. These are examples, not sales rankings.
+        if(seen.has(id))continue;
+        const part=this.byId.get(id);
+        const weight=Number(part.name.length>=10 && part.name.length<=60)
+          + 2*Number(!/\b(bolt|screw|nut|washer|pin|clip|rivet)\b/i.test(part.name))
+          + 2*Number(/\b(assembly|kit|filter|pump|valve|lamp|cover|plate|cylinder|motor)\b/i.test(part.name));
+        if(weight>score) {
+          score=weight;
+          example=[part.pn,part.name,name,this.sections[refs[0]][2]];
+        }
+      }
+      if(!count)continue;
+      cards.push([name,[...topics].slice(0,2).join(" · "),slug,count,photo]);
+      if(example) {
+        samples.push(example);
+        seen.add("T~"+example[0]);
+      }
+    }
+    const series=selected.name.match(/\b\d{3,4}\b/)?.[0];
+    const related=series ? this.models.filter(a=>a!==selected &&
+      a.name.match(/\b\d{3,4}\b/)?.[0]===series && [...a.ids].some(visible))
+      .map(a=>[a.name,a.slug]) : [];
+    return {cards:cards.sort((a,b)=>about(a[0],b[0])),
+      profile:{years:[...editions].sort((a,b)=>a-b),tables:tables.size,
+        samples:samples.slice(0,6),related}};
+  }
+  browse({model,category,q,page,view},overrides) {
     const visible=id=>!overrides.get(id)?.hidden;
     const count=ids=>{let n=0;for(const k of ids)if(visible(k))n++;return n;};
     const all=this.models, groups=this.groups;
@@ -141,17 +193,15 @@ export class TataManual {
     const start=Number(page||1);
     if(!Number.isInteger(start)||start<1)return null;
     const result={model:selected?.name,tag:selected?.tag,category:groups[g]?.[0],cards:[],page:start};
-    if(!category&&!terms.length) {
+    const showAll=selected && !category && view==="parts";
+    if(!category&&!terms.length&&!showAll) {
       if(start!==1)return null;
       if(!selected) {
         result.total=count(this.byId.keys());
         result.cards=all.map(a=>[a.name,a.tag,a.slug,count(a.ids)]);
       } else {
         result.total=count(selected.ids);
-        result.cards=Array.from(selected.groups,([i,rows])=>{
-          const [name,cat,slug]=groups[i];
-          return [name,"",slug,count(rows.keys()),cat];
-        }).sort((a,b)=>about(a[0],b[0]));
+        Object.assign(result,this.modelPage(selected,visible));
       }
       result.cards=result.cards.filter(c=>c[3]);
       return result.cards.length?result:null;
@@ -162,7 +212,14 @@ export class TataManual {
       const p=this.byId.get(id);
       if(!visible(id))continue;
       const refs=category?selected.groups.get(g).get(id):p.refs.filter(n=>!selected||all[this.sections[n][0]]===selected);
-      if(terms.length&&!terms.every(t=>p.key.includes(t)||refs.some(n=>compact(this.sections[n][2]).includes(t))))continue;
+      // A shared part can have different assemblies on different models.
+      if(terms.length) {
+        const key=selected ? compact([p.pn,p.name,selected.name].join(" ")) : p.key;
+        if(!terms.every(t=>key.includes(t)||refs.some(n=>{
+          const [,group,title]=this.sections[n];
+          return compact(groups[group][0]+" "+title).includes(t);
+        })))continue;
+      }
       found.push([p,refs]);
     }
     const size=48, offset=(start-1)*size;
