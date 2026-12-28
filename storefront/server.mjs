@@ -59,6 +59,21 @@ function part(row) {
   };
   for (const key of ["catalogueDetail", "edition"])
     if (typeof row[key] === "string" && row[key]) clean[key] = row[key];
+  if (b === "T" && typeof row.manual?.name === "string" && Array.isArray(row.manual.list)) {
+    const list = row.manual.list.filter(r => Array.isArray(r) && r.length === 8 &&
+      r.every((v, i) => i === 4 || i === 5 ? Number.isInteger(v) : typeof v === "string") &&
+      /^\/brands\/tata-motors\/lcv\/[a-z0-9-]+\/[a-z0-9-]+$/.test(r[2])).slice(0,160);
+    if (list.length) {
+      const [model, group, , section] = list[0];
+      const others = new Set(list.map(r => r[0])).size - 1;
+      const name = row.manual.name;
+      const description = "Tata Motors " + pn + " · " + name + ". " +
+        "The " + model + " catalogue lists this part under " + group +
+        (group.toLowerCase() === section.toLowerCase() ? "" : " · " + section) + "." +
+        (others ? " Also listed for " + others + " other model" + (others > 1 ? "s." : ".") : "");
+      clean.manual = { name, description, list };
+    }
+  }
   if (typeof vehicle === "string") clean.vehicle = vehicle;
   if (Array.isArray(models))
     clean.models = models.filter((v) => typeof v === "string").slice(0, 50);
@@ -114,7 +129,7 @@ export function sanitize(op, body) {
         typeof v[0] === "string" &&
         Number.isInteger(v[1]),
     );
-    return { list, counts, vehicles };
+    return { list, counts, vehicles, ...(body.tataLCV === true ? {tataLCV:true} : {}) };
   }
   return {
     list: body.list.map(part).filter(Boolean),

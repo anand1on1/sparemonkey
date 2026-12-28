@@ -16,6 +16,7 @@ import {
   defaults,
   covers,
 } from "../client/shop/lib/common.js";
+import { loadTata, publish } from "./tata.mjs";
 import { Directory, stage } from "./directory.mjs";
 import { labels } from "./labels.mjs";
 import { Exchange } from "./exchange.mjs";
@@ -161,6 +162,8 @@ export class Commerce {
     this.sql.exec(
       "CREATE TABLE IF NOT EXISTS references_data(batch TEXT,n INTEGER,data TEXT,PRIMARY KEY(batch,n))",
     );
+    this.sql.exec("CREATE TABLE IF NOT EXISTS tata_lcv(k TEXT PRIMARY KEY,v TEXT NOT NULL)");
+    this.manual = undefined;
     store.storage.transactionSync(() => init(store));
     this.catalogueCache = null;
   }
@@ -187,6 +190,7 @@ export class Commerce {
     if (region !== undefined)
       this.db.region = regions.includes(region) ? region : "";
     if (sessionOnly) return;
+    if (this.manual === undefined) this.manual = loadTata(this.store);
     const brandKeys = new Set(
       [...this.db.brands, ...Object.values(makes)].map(norm),
     );
@@ -256,7 +260,7 @@ export class Commerce {
     const r = { ...this.store.record(this.base, "catalogue/reviewSource") };
     r.catalogueTotal =
       Object.values(this.summary.brands || {}).reduce((a, b) => a + b, 0) +
-      this.directory.total;
+      this.directory.total + (this.manual?.visible(this.overrides).length || 0);
     for (const [id, p] of this.overrides) {
       if (this.original(id)) r.catalogueTotal--;
       if (!p.hidden) r.catalogueTotal++;
@@ -360,7 +364,7 @@ export class Commerce {
     };
   }
   raw(id) {
-    return this.overrides.get(id) || this.basePart(id);
+    return this.overrides.get(id) || this.manual?.fallback(id) || this.basePart(id);
   }
   part(id, privateFields = false, full = false) {
     const p0 = this.raw(id);
@@ -403,6 +407,8 @@ export class Commerce {
     } else if (rate > (stock?.off || 0)) p.onRequest = rate;
     if (p.onRequest && p.mrp) p.estimate = netPrice(p.mrp, p.onRequest);
     if (full) {
+      const manual = this.manual?.details(id);
+      if (manual) p.manual = manual;
       p.links = [];
       for (const l of this.getReview().links) {
         if (this.db.decisions[refKey(l)] !== "Approved") continue;
@@ -417,12 +423,13 @@ export class Commerce {
     return fields(
       p,
       "id b pn name cat mrp catalogueDetail edition listPrice priceHigh vehicle models moq sale stock ship dispatch off discount onRequest estimate" +
-        (full ? " links" : ""),
+        (full ? " links manual" : ""),
     );
   }
   brands() {
     const counts = { ...this.summary.brands, ...this.directory.counts },
       vehicles = { ...this.summary.vehicles };
+    if (this.manual) counts.T = (counts.T || 0) + this.manual.visible(this.overrides).length;
     for (const [id, p] of this.overrides) {
       const old = this.original(id);
       if (old) {
@@ -465,6 +472,7 @@ export class Commerce {
     }
     return {
       counts,
+      ...(this.manual ? {tataLCV:true} : {}),
       vehicles: Object.entries(vehicles).filter(([, n]) => n > 0),
       list: list.sort(
         (a, b) =>
@@ -580,6 +588,12 @@ export class Commerce {
         )
       )
         front.add(id);
+    const includeManual = this.manual && (!brand || brand === "T") && !vehicle;
+    if (includeManual && q && norm(q)) {
+      const exact = "T~" + norm(q);
+      if (this.manual.byId.has(exact) && match(this.raw(exact))) front.add(exact);
+      for (const id of this.manual.matches(words.map(norm).filter(Boolean), cat, this.overrides)) front.add(id);
+    }
     const page = Math.min(50000, Math.max(0, Math.floor(+p.page || 0)));
     const limit = page * 12 + 13,
       exclude = new Set([...front, ...this.overrides.keys()]);
@@ -608,7 +622,9 @@ export class Commerce {
       };
     }
     const ids = this.store.find(this.base, {
-      after: all ? supplement : null,
+      after: includeManual && !q
+        ? [...(all ? supplement : []), ...this.manual.matches([], cat, this.overrides)]
+        : all ? supplement : null,
       q,
       brand,
       vehicle,
@@ -665,10 +681,15 @@ export class Commerce {
           ),
         );
     }
-    return { pages, ids };
+    return { pages, ids, ...(this.manual && !page ? {tataLCV:true} : {}) };
   }
   read(p) {
     switch (p.op || "") {
+      case "tataLCV":
+        return this.manual?.browse(p, this.overrides) || null;
+      case "tataStatus":
+        check(this.admin, "Access denied.", 403);
+        return {version:this.version, release:this.manual?.stats||null};
       case "map":
         return this.sitemap(+p.page);
       case "state":
@@ -901,6 +922,7 @@ export class Commerce {
         429,
       );
     }
+    if (this.admin && op === "publishTata") return publish(this,a);
     if (this.admin && op === "stageDirectory") return stage(this, a);
     if (op === "update") this.update(a);
     else if (op === "create" && !this.admin) this.submit(a);
@@ -983,6 +1005,7 @@ export class Commerce {
     try {
       const response = this.store.storage.transactionSync(() => this.write(payload, client));
       if (admin) this.catalogueCache = null;
+      if (admin && payload.op === "publishTata") this.manual = undefined;
       return response;
     } catch (error) {
       this.catalogueCache = null;

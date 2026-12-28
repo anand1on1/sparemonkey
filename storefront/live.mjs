@@ -1,4 +1,4 @@
-import { homePage, browsePage, partPage, sitemapPaths, escape, schema } from "./seo.mjs";
+import { lcvPage, homePage, browsePage, partPage, sitemapPaths, escape, schema } from "./seo.mjs";
 import { names, productTitle, url as partPath } from "./src/common.js";
 const domain = "https://sparebucket.in";
 const shop = "https://shop.internal/catalogue";
@@ -188,7 +188,7 @@ async function catalogue(env, params) {
   return r.json();
 }
 async function map(env, page) {
-  const { pages, ids } = await catalogue(env, { op: "map", page });
+  const { pages, ids, tataLCV } = await catalogue(env, { op: "map", page });
   if (!Number.isSafeInteger(pages) || page > pages)
     return new Response("Not found", { status: 404 });
   const [root, row] = page ? ["urlset", "url"] : ["sitemapindex", "sitemap"];
@@ -196,6 +196,7 @@ async function map(env, page) {
     ? [...(page === 1 ? ["/", "/blogs", "/news"] : []), ...ids.map(partPath)]
     : Array.from({ length: pages }, (_, n) => "/sitemap-" + (n + 1) + ".xml");
   if (!page) paths.push("/sitemap-catalogue.xml");
+  if (!page && tataLCV) paths.push("/sitemap-tata-lcv.xml");
   return xml(root, row, paths);
 }
 function xml(root, row, paths) {
@@ -251,6 +252,12 @@ export async function live(request, env, sanitize) {
     const read = async params => sanitize(params.op, await catalogue(env, params));
     if (path === "/sitemap-catalogue.xml")
       return xml("urlset", "url", sitemapPaths(await read({ op: "brands" })));
+    if (path === "/sitemap-tata-lcv.xml") {
+      const data = await catalogue(env,{op:"tataLCV"});
+      return data ? xml("urlset","url",[...data.paths, ...data.ids.map(partPath)])
+        : new Response("Not found", {status:404});
+    }
+    const isLCV = /^\/brands\/tata-motors\/lcv(?:\/|$)/.test(path);
     const isPart = path.startsWith("/part/");
     if (/^\/vehicles\/2523(?:\/page\/[1-9]\d{0,4})?$/.test(path))
       return Response.redirect(domain + path.replace("/2523", "/tata-2523") + u.search, 308);
@@ -279,7 +286,11 @@ export async function live(request, env, sanitize) {
         "Search spare parts by part number, brand or model. Check delivery-state discounts and request a quote.",
       canonical = domain + path,
       rich = "", body = "", initial = null;
-    if (browse) {
+    if (isLCV) {
+      const result = await lcvPage(path, u.searchParams.get("q") || "", p => catalogue(env,p));
+      if (!result) return new Response("Catalogue page not found", {status:404});
+      ({title,desc,body,rich} = result);
+    } else if (browse) {
       const result = await browsePage(path, read);
       if (!result) return new Response("Catalogue page not found", { status: 404 });
       ({ title, desc, body, rich, initial } = result);
@@ -308,6 +319,10 @@ export async function live(request, env, sanitize) {
         " · " +
         productTitle(p) +
         ". Check vehicle compatibility, discounts and availability.";
+      if (p.manual) {
+        title = ["Tata Motors " + p.pn, p.manual.name, "SpareBucket"].join(" | ");
+        desc = p.manual.description;
+      }
       // A catalogue MRP or an estimate is not a purchasable offer.
       const item = p.sale > 0 && p.stock > 0 ? {
         "@type": "Product", name: productTitle(p),
@@ -351,6 +366,7 @@ export async function live(request, env, sanitize) {
       desc = "Browse reviewed listings by part and state.";
     }
     const noIndex =
+      (isLCV && u.searchParams.has("q")) ||
       path.startsWith("/sell") ||
       u.searchParams.has("view") ||
       u.searchParams.has("post");
@@ -369,7 +385,9 @@ export async function live(request, env, sanitize) {
       rich;
     const mount = '<div id="app"' + (initial
       ? ' data-catalogue="' + escape(JSON.stringify(initial)) + '"' : "") + '></div>';
-    const text = (await res.text())
+    // The model catalogue is server-rendered and uses native navigation and search.
+    const template = await res.text();
+    const text = (isLCV ? template.replace(/<script type="module" src="[^"]+"><\/script>/g, "") : template)
       .replace(
         /<title>.*?<\/title>/,
         () => "<title>" + escape(title) + "</title>",

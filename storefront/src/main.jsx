@@ -82,6 +82,14 @@ function BrowseMenu() {
     </nav>
   );
 }
+function TataLink() {
+  const {info} = useShop();
+  if (!info.tataLCV) return null;
+  return <a className="tataLink" href="/brands/tata-motors/lcv">
+    <span>Tata Motors LCV<small>Find parts by model and category</small></span>
+    <ChevronRight size={22}/>
+  </a>;
+}
 function Directory() {
   const { group, rows } = landing;
   const { heading, desc } = describe(group);
@@ -91,6 +99,7 @@ function Directory() {
     </nav>
     <h1>{heading}</h1>
     <p className="catalogueIntro">{desc}</p>
+    {group !== "categories" && <TataLink/>}
     <div className="catalogueGrid">{rows.map(({name, n, path, filter}) =>
       <a key={path} href={path}>
         {group === "categories" && <img width="60" height="60" src={"/sb-store/part-" + filter.cat + ".webp"} alt=""/>}
@@ -1296,6 +1305,7 @@ function Home({ featured }) {
   return (
     <div className="front">
       <Finder />
+      <TataLink/>
       <Brands />
       <MarketStrip />
       <section className="block browseTypes">
@@ -1433,6 +1443,7 @@ function Records({ saved = false }) {
         {!saved && <SearchBar value={params.q} />}
       </div>
       {copy && <p className="catalogueIntro">{copy.desc}</p>}
+      {params.brand === "T" && <TataLink/>}
       {rate > 0 && !saved && (
         <div className="brandBanner">
           <Percent size={23} />
@@ -1687,7 +1698,12 @@ function Detail({ initial }) {
       <div className="crumb">
         <a href={sbRoot + "/"}>Home</a>
         <ChevronRight />
-        {production && categoryPath(p.cat) ? <>
+        {p.manual ? <>
+          <a href="/brands/tata-motors">Tata Motors</a><ChevronRight />
+          <a href="/brands/tata-motors/lcv">LCV</a><ChevronRight />
+          <a href={p.manual.list[0][2].split("/").slice(0,-1).join("/")}>{p.manual.list[0][0]}</a><ChevronRight />
+          <a href={p.manual.list[0][2]}>{p.manual.list[0][1]}</a>
+        </> : production && categoryPath(p.cat) ? <>
           <a href="/categories">Categories</a><ChevronRight />
           <a href={categoryPath(p.cat)}>{cats[p.cat]}</a>
         </> : <button onClick={() => filter({ cat: p.cat })}>{cats[p.cat]}</button>}
@@ -1830,6 +1846,16 @@ function Detail({ initial }) {
       </div>
       <section className="block fit">
         <h2>Catalogue details</h2>
+        {p.manual && <>
+          <p>{p.manual.description}</p>
+          <a className="link" href="/brands/tata-motors/lcv">Tata Motors LCV catalogue</a>
+          {p.manual.list.map(([model,group,href,section,year,page,table,chassis],i) =>
+            <div className="tataRef" key={i}>
+              <a href={href}>{model} · {group}</a>
+              <span>{section}</span>
+              <small>{year} edition · Table {table} · PDF p. {page}{chassis && " · Chassis " + chassis}</small>
+            </div>)}
+        </>}
         {p.catalogueDetail && (
           <p style={{ overflowWrap: "anywhere" }}>{p.catalogueDetail}</p>
         )}
@@ -2909,6 +2935,7 @@ function Store() {
       if (!active) return;
       setMarket(r.list);
       updateInfo({
+        tataLCV: r.tataLCV,
         sample: !!r.sample,
         unavailable: r.unavailable,
         counts: r.counts,

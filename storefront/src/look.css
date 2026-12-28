@@ -241,3 +241,38 @@ nav.paging, nav.crumb { display: flex; }
   .publicPart figure { padding: 10px; }
   .publicPart img { height: 140px; }
 }
+
+/* Model finder and assembly references */
+a.tataLink { display:flex; align-items:center; justify-content:space-between; gap:16px; margin:22px 0;
+  padding:18px 24px; background:#f0f3ff; border:1px solid #dfe5fc; border-radius:16px;
+  color:var(--violet); font:800 1.15rem/1.5 var(--head); }
+.tataLink small,.tataRef small,.lcvParts small { display:block; font:500 .93rem/1.5 var(--read); color:var(--sub); }
+a.tataLink:hover { background:#e6ebfe; }
+.tataRef { display:grid; gap:4px; border-top:1px solid var(--line); padding:17px 0; margin-top:12px; overflow-wrap:anywhere; }
+.tataRef a,.lcvSummary a,.lcvParts b,.lcvParts i { color:var(--violet); font-weight:750; }
+.tataRef a:hover,.lcvSummary a:hover { text-decoration:underline; }
+.lcvLead { padding:clamp(18px,4vw,44px); background:#f1f4ff; border-radius:20px; margin:20px 0 32px; }
+.lcvLead form { display:flex; max-width:650px; padding:5px; background:white; border:1px solid #d1daf3; border-radius:13px; }
+.lcvLead input { min-width:0; flex:1; padding:12px; border:none; color:var(--ink); background:transparent; }
+.lcvLead button { background:var(--violet); color:white; font-weight:700; border-radius:9px; padding:12px 22px; }
+.lcvSummary { display:flex; align-items:center; flex-wrap:wrap; gap:8px 18px; margin-bottom:18px; color:var(--sub); }
+.lcvSummary h2 { color:var(--ink); margin:0; font:800 1.4rem var(--head); }
+.lcv .catalogueGrid a { padding:20px; border-radius:16px; align-items:center; }
+.lcv .catalogueGrid strong { font:800 1.03rem var(--head); }
+.lcv .catalogueGrid em { display:block; color:var(--violet); font:700 .92rem var(--read); margin-top:12px; }
+.lcvParts { margin:10px 0 24px; }
+.lcvParts a { display:grid; gap:20px; align-items:center; grid-template-columns: minmax(150px,22%) 1fr auto;
+  padding:18px 15px; border-top:1px solid var(--line); font-weight:650; }
+.lcvParts a:hover { background:#f5f7ff; }
+.lcvParts i { font-style:normal; font-size:22px; }
+.lcvParts b { font-variant-numeric:tabular-nums; }
+.lcvParts small { margin-top:4px; }
+.catalogueStart nav.crumb { flex-wrap:wrap; white-space:normal; height:auto; }
+@media(max-width:650px){
+  .lcvLead input { padding:10px 6px; font-size:16px; }
+  .lcvLead button { padding:10px 13px; }
+  .lcvParts a { grid-template-columns:1fr 20px; gap:4px; padding:16px 4px; }
+  .lcvParts i { grid-area:1/2/3/3; }
+  .lcv .catalogueGrid { grid-template-columns:1fr; }
+  .lcv .catalogueGrid a { padding:16px; }
+}
