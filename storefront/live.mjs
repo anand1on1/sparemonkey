@@ -188,7 +188,7 @@ async function catalogue(env, params) {
   return r.json();
 }
 async function map(env, page) {
-  const { pages, ids, tataLCV } = await catalogue(env, { op: "map", page });
+  const { pages, ids, tataLCV, truckMaps } = await catalogue(env, { op: "map", page });
   if (!Number.isSafeInteger(pages) || page > pages)
     return new Response("Not found", { status: 404 });
   const [root, row] = page ? ["urlset", "url"] : ["sitemapindex", "sitemap"];
@@ -197,6 +197,8 @@ async function map(env, page) {
     : Array.from({ length: pages }, (_, n) => "/sitemap-" + (n + 1) + ".xml");
   if (!page) paths.push("/sitemap-catalogue.xml");
   if (!page && tataLCV) paths.push("/sitemap-tata-lcv.xml");
+  if(!page&&Number.isInteger(truckMaps)&&truckMaps<=100)
+    for(let i=1;i<=truckMaps;i++)paths.push("/sitemap-tata-trucks-"+i+".xml");
   return xml(root, row, paths);
 }
 function xml(root, row, paths) {
@@ -257,7 +259,12 @@ export async function live(request, env, sanitize) {
       return data ? xml("urlset","url",[...data.paths, ...data.ids.map(partPath)])
         : new Response("Not found", {status:404});
     }
-    const isLCV = /^\/brands\/tata-motors\/lcv(?:\/|$)/.test(path);
+    const truckMap=/^\/sitemap-tata-trucks-([1-9]\d{0,2})\.xml$/.exec(path);
+    if(truckMap){
+      const data=await catalogue(env,{op:"tataTrucks",mapPage:truckMap[1]});
+      return data ? xml("urlset","url",[...data.paths,...data.ids.map(partPath)]) : new Response("Not found",{status:404});
+    }
+    const isLCV = /^\/brands\/tata-motors\/(?:lcv|trucks)(?:\/|$)/.test(path);
     const isPart = path.startsWith("/part/");
     if (/^\/vehicles\/2523(?:\/page\/[1-9]\d{0,4})?$/.test(path))
       return Response.redirect(domain + path.replace("/2523", "/tata-2523") + u.search, 308);
@@ -288,7 +295,7 @@ export async function live(request, env, sanitize) {
       rich = "", body = "", initial = null;
     if (isLCV) {
       const result = await lcvPage(path, u.searchParams.get("q") || "",
-        p => catalogue(env,p), u.searchParams.get("view"));
+        p => catalogue(env,p), u.searchParams.get("view"),u.searchParams.get("vc")||"");
       if (!result) return new Response("Catalogue page not found", {status:404});
       ({title,desc,body,rich} = result);
     } else if (browse) {
@@ -320,6 +327,10 @@ export async function live(request, env, sanitize) {
         " · " +
         productTitle(p) +
         ". Check vehicle compatibility, discounts and availability.";
+      if (p.truckFit) {
+        title = ["Tata Motors " + p.pn, p.truckFit.name, "SpareBucket"].join(" | ");
+        desc = p.truckFit.description;
+      }
       if (p.manual) {
         title = ["Tata Motors " + p.pn, p.manual.name, "SpareBucket"].join(" | ");
         desc = p.manual.description;
@@ -367,7 +378,7 @@ export async function live(request, env, sanitize) {
       desc = "Browse reviewed listings by part and state.";
     }
     const noIndex =
-      (isLCV && u.searchParams.has("q")) ||
+      (isLCV && (u.searchParams.has("q") || u.searchParams.has("vc"))) ||
       path.startsWith("/sell") ||
       u.searchParams.has("view") ||
       u.searchParams.has("post");

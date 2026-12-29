@@ -74,6 +74,19 @@ function part(row) {
       clean.manual = { name, description, list };
     }
   }
+  if (b === "T" && typeof row.truckFit?.name === "string" && Array.isArray(row.truckFit.list)) {
+    const list = row.truckFit.list.filter(r => Array.isArray(r) && r.length === 3 &&
+      r.every(v=>typeof v==="string" && v.length<=240) &&
+      /^\/brands\/tata-motors\/trucks\/[a-z0-9-]+\/[a-z0-9-]+\?q=[A-Z0-9]+$/.test(r[2]) && r[2].endsWith("?q="+pn));
+    if (list.length) {
+      const name = row.truckFit.name;
+      const count = new Set(list.map(r=>r[0])).size;
+      const description = "Tata Motors " + pn + " · " + name + ". Listed under " + list[0][1] +
+        " for Tata " + list[0][0] + (count>1 ? " and " + (count-1) + " other " + (count===2?"model":"models") : "") +
+        ". Check the MAT chassis prefix and assembly before ordering.";
+      clean.truckFit = {name,description,list};
+    }
+  }
   if (typeof vehicle === "string") clean.vehicle = vehicle;
   if (Array.isArray(models))
     clean.models = models.filter((v) => typeof v === "string").slice(0, 50);
@@ -135,7 +148,10 @@ export function sanitize(op, body) {
         typeof row[1] === "string" && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(row[1]) &&
         Number.isSafeInteger(row[2]) && row[2] > 0).slice(0,150)
       : [];
-    return { list, counts, vehicles, ...(body.tataLCV === true ? {tataLCV:true,tataModels} : {}) };
+    const tataTrucks = Array.isArray(body.tataTrucks) ? body.tataTrucks.filter(r =>
+      Array.isArray(r)&&r.length===3&&typeof r[0]==="string"&&r[0].length<=90&&
+      typeof r[1]==="string"&&/^[a-z0-9]+(-[a-z0-9]+)*$/.test(r[1])&&Number.isSafeInteger(r[2])&&r[2]>0).slice(0,400) : [];
+    return { list, counts, vehicles, ...(tataTrucks.length?{tataTrucks}:{}), ...(body.tataLCV === true ? {tataLCV:true,tataModels} : {}) };
   }
   return {
     list: body.list.map(part).filter(Boolean),

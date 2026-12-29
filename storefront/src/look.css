@@ -331,3 +331,14 @@ a.tataLink:hover { background:#e6ebfe; }
   .modelPage .catalogueGrid img { width:56px; height:56px; }
   .modelHeading { margin:28px 0 14px; }
 }
+
+.truckSelector { margin:26px 0; padding:clamp(18px,3vw,32px); border:1px solid #dce3f3; border-radius:20px; background:#f7f9ff; }
+.truckSelector h2 { margin:0; font:750 1.25rem/1.35 var(--head); }
+.truckSelector p { margin:8px 0 15px; line-height:1.55; }
+.truckSelector form { display:flex; gap:10px; flex-wrap:wrap; }
+.truckSelector select { flex:1 1 260px; min-width:0; max-width:100%; font:inherit; background:white; color:var(--ink); padding:12px; border:1px solid #c8d1e4; border-radius:10px; }
+.truckSelector button { font-weight:700; border-radius:10px; padding:12px 20px; color:white; background:var(--violet); }
+.truckSelector div,.truckRefs div { display:flex; flex-wrap:wrap; gap:8px; margin:14px 0 0; max-height:250px; overflow:auto; }
+.truckSelector div a,.truckRefs div a { padding:9px 12px; border-radius:8px; background:#e9eeff; color:#3936a0; font-weight:650; overflow-wrap:anywhere; }
+.truckMore,.truckRefs { margin:8px 0 16px; line-height:1.6; }
+.truckRefs summary,.truckMore summary,.truckMore a { color:var(--violet); cursor:pointer; font-weight:700; }

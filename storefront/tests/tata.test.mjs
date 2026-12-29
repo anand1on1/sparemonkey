@@ -80,3 +80,35 @@ test("model directory, individual pages and sitemap agree on a single canonical 
   assert.ok(list.includes('href="'+base+'/one/page/3?view=parts"'));
   assert.ok(list.includes('href="'+base+'/one?view=parts"'));
 });
+
+test("Truck catalogue renders MAT selections, scoped canonical links and private-field-safe product pages",async()=>{
+  const hub="/brands/tata-motors/trucks", model=hub+"/demo", path=model+"/controls";
+  const truckEnv={...env,SHOP:{fetch(target){
+    const p=new URL(target).searchParams;
+    switch(p.get("op")){
+      case "map":return Response.json({pages:1,truckMaps:1});
+      case "brands":return Response.json({...api.brands,tataTrucks:[["Demo","demo",1]]});
+      case "one":return Response.json({item:{...api.one.item,manual:null,truckFit:{name:"Button",list:[
+        ["Demo","Controls",path+"?q=0000001"],["Private","Other","/shop/trucks"]]}}});
+      case "tataTrucks":
+        if(p.has("mapPage"))return Response.json({paths:[hub,model,path],ids:["T~0000001"]});
+        if(!p.get("model"))return Response.json({cards:[["Demo · MAT000001","VC DEMO01","demo",null,null,"DEMO01"]],total:1,page:1});
+        return Response.json({model:"Demo",tag:"Truck",total:1,page:1,vc:p.get("vc"),
+          variants:[["DEMO01","MAT000001 · Type A"]],cards:[["Controls","Buttons","controls",1,8]],
+          profile:{years:[2025],tables:1,samples:[],related:[]}});
+    }
+  }}};
+  const html=async p=>(await worker.fetch(new Request(origin+p),truckEnv)).text();
+  assert.match(await html("/sitemap.xml"),/sitemap-tata-trucks-1.xml/);
+  assert.ok((await html("/sitemap-tata-trucks-1.xml")).includes(origin+path));
+  assert.ok((await html("/vehicles")).includes(model));
+  assert.ok((await html(hub+"?q=MAT000001")).includes(model+"?vc=DEMO01"));
+  assert.ok((await html(model)).includes("MAT000001"));
+  assert.doesNotMatch(await html(model),/noindex/);
+  const filtered=await html(model+"?vc=DEMO01");
+  assert.match(filtered,/noindex,follow/);
+  assert.ok(filtered.includes(path+"?vc=DEMO01"));
+  const item=await html("/part/T~0000001");
+  assert.match(item,/Listed under Controls/);
+  assert.doesNotMatch(item,/PRIVATE|\/shop\/trucks/);
+});

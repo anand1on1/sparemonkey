@@ -81,3 +81,44 @@ test("each public model gets its own details, scoped search, visible examples an
   assert.equal(paths.length,5);
   assert.ok(paths.every(path=>!path.includes("cab")));
 });
+
+test("Truck import isolates staged models, coexists with LCV, matches shared MAT prefixes and hides edits",()=>{
+  const {get,shop,commit,db}=demo();
+  commit(structuredClone(data));
+  const post=(op,data,admin=true)=>shop.execute({method:"POST",admin,payload:{
+    op,data:structuredClone(data),version:get({op:"truckStatus"},true).version,
+  }});
+  const batch="d".repeat(32);
+  const manifest={batch,models:[["Demo","Truck","demo"]],groups:[["Controls",8,"controls"]],
+    parts:[["0000001","Test ring",8],["0000002","Demo clip",8],["0000004","Button",8],["0000005","Hidden",8]]};
+  const stage={batch,books:[[0,{variants:[["DEMO01","000001","Type A",2025],["DEMO02","000001","Type B",2026]],
+    sections:[[0,"Table1","Buttons"]],rows:[[0,[0,0,5,1,0,10]],[1,[0,0,6]],[2,[1,0,12]],[3,[0,0,17]]]}]]};
+  db.exec(`INSERT INTO edits VALUES('T~0000005','manual','{"id":"T~0000005","b":"T","hidden":true}')`);
+  db.exec("UPDATE shop SET revision=revision+1");
+  assert.throws(()=>get({op:"truckStatus"}));
+  assert.throws(()=>post("stageTrucks",stage,false));
+  assert.throws(()=>post("publishTrucks",manifest));
+  post("stageTrucks",stage);
+  const browse=(p={})=>get({op:"tataTrucks",...p});
+  assert.equal(browse(),null);
+  assert.throws(()=>post("publishTrucks",{...manifest,batch:"c".repeat(32)}));
+  const stats=post("publishTrucks",manifest);
+  assert.equal(stats.added,1);
+  assert.equal(stats.hidden,1);
+  assert.throws(()=>post("stageTrucks",stage));
+  assert.deepEqual(get({op:"brands"}).tataTrucks,[["Demo","demo",3]]);
+  assert.equal(get({op:"map",page:0}).truckMaps,1);
+  assert.deepEqual(browse({mapPage:1}).ids,["T~0000004"]);
+  assert.equal(browse({mapPage:1}).paths.length,3);
+  assert.equal(browse({q:"mat 000001"}).cards.length,2);
+  assert.equal(browse({q:"mat000002"}).cards.length,0);
+  assert.equal(browse({model:"demo",vc:"DEMO01"}).total,2);
+  assert.equal(browse({model:"demo",vc:"UNKNOWN"}),null);
+  assert.equal(browse({model:"demo",category:"controls",vc:"DEMO01",q:"0000004"}).total,0);
+  assert.equal(browse({model:"demo",category:"controls",q:"0000001"}).rows[0][3].length,1);
+  assert.equal(get({op:"one",id:"T~0000001"}).item.mrp,23);
+  assert.equal(get({op:"one",id:"T~0000002"}).item.manual.list.length,1);
+  assert.equal(get({op:"one",id:"T~0000002"}).item.truckFit.list.length,1);
+  assert.equal(get({op:"one",id:"T~0000005"}).item,null);
+  assert.equal(get({q:"0000004"}).list[0].name,"Button");
+});

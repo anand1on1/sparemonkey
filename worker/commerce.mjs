@@ -1,3 +1,4 @@
+import {loadTrucks, stageTrucks, publishTrucks} from "./trucks.mjs";
 import {
   refKey,
   makes,
@@ -163,6 +164,7 @@ export class Commerce {
       "CREATE TABLE IF NOT EXISTS references_data(batch TEXT,n INTEGER,data TEXT,PRIMARY KEY(batch,n))",
     );
     this.sql.exec("CREATE TABLE IF NOT EXISTS tata_lcv(k TEXT PRIMARY KEY,v TEXT NOT NULL)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS tata_trucks(k TEXT PRIMARY KEY,v TEXT NOT NULL)");
     this.manual = undefined;
     store.storage.transactionSync(() => init(store));
     this.catalogueCache = null;
@@ -191,6 +193,7 @@ export class Commerce {
       this.db.region = regions.includes(region) ? region : "";
     if (sessionOnly) return;
     if (this.manual === undefined) this.manual = loadTata(this.store);
+    if (this.trucks === undefined) this.trucks = loadTrucks(this.store);
     const brandKeys = new Set(
       [...this.db.brands, ...Object.values(makes)].map(norm),
     );
@@ -260,7 +263,7 @@ export class Commerce {
     const r = { ...this.store.record(this.base, "catalogue/reviewSource") };
     r.catalogueTotal =
       Object.values(this.summary.brands || {}).reduce((a, b) => a + b, 0) +
-      this.directory.total + (this.manual?.visible(this.overrides).length || 0);
+      this.directory.total + (this.truckIndex()?.ids.length || 0) + (this.manual?.visible(this.overrides).length || 0);
     for (const [id, p] of this.overrides) {
       if (this.original(id)) r.catalogueTotal--;
       if (!p.hidden) r.catalogueTotal++;
@@ -363,8 +366,11 @@ export class Commerce {
       fit: parse(fit || "[]"),
     };
   }
+  truckIndex() {
+    return this.trucks?.index(this.overrides,this.catalogueCache);
+  }
   raw(id) {
-    return this.overrides.get(id) || this.manual?.fallback(id) || this.basePart(id);
+    return this.overrides.get(id) || this.manual?.fallback(id) || this.trucks?.fallback(id) || this.basePart(id);
   }
   part(id, privateFields = false, full = false) {
     const p0 = this.raw(id);
@@ -409,6 +415,8 @@ export class Commerce {
     if (full) {
       const manual = this.manual?.details(id);
       if (manual) p.manual = manual;
+      const truckFit = this.trucks?.details(id);
+      if (truckFit) p.truckFit = truckFit;
       p.links = [];
       for (const l of this.getReview().links) {
         if (this.db.decisions[refKey(l)] !== "Approved") continue;
@@ -423,12 +431,13 @@ export class Commerce {
     return fields(
       p,
       "id b pn name cat mrp catalogueDetail edition listPrice priceHigh vehicle models moq sale stock ship dispatch off discount onRequest estimate" +
-        (full ? " links manual" : ""),
+        (full ? " links manual truckFit" : ""),
     );
   }
   brands() {
     const counts = { ...this.summary.brands, ...this.directory.counts },
       vehicles = { ...this.summary.vehicles };
+    if (this.trucks) counts.T = (counts.T || 0) + this.truckIndex().ids.length;
     if (this.manual) counts.T = (counts.T || 0) + this.manual.visible(this.overrides).length;
     for (const [id, p] of this.overrides) {
       const old = this.original(id);
@@ -472,6 +481,7 @@ export class Commerce {
     }
     return {
       counts,
+      ...(this.trucks ? {tataTrucks:this.truckIndex().models} : {}),
       ...(this.manual ? {
         tataLCV:true,
         tataModels:this.catalogueCache.tataModels ??= this.manual.modelIndex(this.overrides),
@@ -591,6 +601,12 @@ export class Commerce {
         )
       )
         front.add(id);
+    const includeTrucks = this.trucks && (!brand || brand === "T") && !vehicle;
+    if (includeTrucks && q && norm(q)) {
+      const exact = "T~" + norm(q);
+      if (this.trucks.byId.has(exact) && match(this.raw(exact))) front.add(exact);
+      for (const id of this.trucks.matches(words.map(norm).filter(Boolean),cat,this.overrides)) front.add(id);
+    }
     const includeManual = this.manual && (!brand || brand === "T") && !vehicle;
     if (includeManual && q && norm(q)) {
       const exact = "T~" + norm(q);
@@ -625,8 +641,9 @@ export class Commerce {
       };
     }
     const ids = this.store.find(this.base, {
-      after: includeManual && !q
-        ? [...(all ? supplement : []), ...this.manual.matches([], cat, this.overrides)]
+      after: (includeManual || includeTrucks) && !q
+        ? [...(all ? supplement : []), ...(includeManual ? this.manual.matches([],cat,this.overrides) : []),
+           ...(includeTrucks ? this.trucks.matches([],cat,this.overrides) : [])]
         : all ? supplement : null,
       q,
       brand,
@@ -684,10 +701,15 @@ export class Commerce {
           ),
         );
     }
-    return { pages, ids, ...(this.manual && !page ? {tataLCV:true} : {}) };
+    return { pages, ids, ...(this.trucks && !page ? {truckMaps:this.truckIndex().maps} : {}), ...(this.manual && !page ? {tataLCV:true} : {}) };
   }
   read(p) {
     switch (p.op || "") {
+      case "truckStatus":
+        check(this.admin, "Access denied.", 403);
+        return {version:this.version, release:this.trucks?.stats||null};
+      case "tataTrucks":
+        return this.trucks?.browse(p,this.overrides,this.catalogueCache) || null;
       case "tataLCV":
         return this.manual?.browse(p, this.overrides) || null;
       case "tataStatus":
@@ -925,6 +947,8 @@ export class Commerce {
         429,
       );
     }
+    if (this.admin && op === "stageTrucks") return stageTrucks(this,a);
+    if (this.admin && op === "publishTrucks") return publishTrucks(this,a);
     if (this.admin && op === "publishTata") return publish(this,a);
     if (this.admin && op === "stageDirectory") return stage(this, a);
     if (op === "update") this.update(a);
@@ -1009,6 +1033,7 @@ export class Commerce {
       const response = this.store.storage.transactionSync(() => this.write(payload, client));
       if (admin) this.catalogueCache = null;
       if (admin && payload.op === "publishTata") this.manual = undefined;
+      if (admin && payload.op === "publishTrucks") this.trucks = undefined;
       return response;
     } catch (error) {
       this.catalogueCache = null;

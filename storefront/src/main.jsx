@@ -84,11 +84,16 @@ function BrowseMenu() {
 }
 function TataLink() {
   const {info} = useShop();
-  if (!info.tataLCV) return null;
-  return <a className="tataLink" href="/brands/tata-motors/lcv">
+  if (!info.tataLCV && !info.tataTrucks?.length) return null;
+  return <>
+    {!!info.tataTrucks?.length && <a className="tataLink" href="/brands/tata-motors/trucks">
+      <span>Tata Motors trucks<small>Find your model or enter MAT and the next six chassis digits</small></span>
+      <ChevronRight size={22}/>
+    </a>}
+    {info.tataLCV && <a className="tataLink" href="/brands/tata-motors/lcv">
     <span>Tata Motors LCV<small>Find parts by model and category</small></span>
     <ChevronRight size={22}/>
-  </a>;
+  </a>}</>;
 }
 function Directory() {
   const { group, rows } = landing;
@@ -522,7 +527,7 @@ function Header() {
   );
 }
 function SearchBar({ value = "", big = false }) {
-  const { filter, veh, open, params, view, v, setVeh } = useShop();
+  const { filter, veh, open, params, view, v, setVeh, info } = useShop();
   const scope = view === "search" ? params : {};
   const brand = scope.brand || "",
     vehicle = scope.scope === "brand" ? "" : veh,
@@ -542,7 +547,7 @@ function SearchBar({ value = "", big = false }) {
   useE(() => {
     show(null);
     highlight(-1);
-    if (!active || q.trim().length < 2) return;
+    if (!active || q.trim().length < 2 || (info.tataTrucks?.length && /^MAT[0-9]/.test(norm(q)))) return;
     const abort = new AbortController();
     const t = setTimeout(
       () =>
@@ -562,6 +567,10 @@ function SearchBar({ value = "", big = false }) {
   const visible = active && (!q.trim() ? past.length > 0 : choices !== null);
   const submit = (term) => {
     const text = term.trim();
+    if(info.tataTrucks?.length && /^MAT[0-9]{6}/.test(norm(text))){
+      location.assign("/brands/tata-motors/trucks?q="+norm(text).slice(0,9));
+      return;
+    }
     remember(text);
     focus(false);
     input.current?.blur();
@@ -616,7 +625,7 @@ function SearchBar({ value = "", big = false }) {
         placeholder={
           brand
             ? "Search " + names(brand) + " parts"
-            : "Enter part number or part name"
+            : info.tataTrucks?.length ? "Part number, name or MAT chassis prefix" : "Enter part number or part name"
         }
         value={q}
         onFocus={() => {
@@ -1282,7 +1291,9 @@ function Finder() {
               onSubmit={(e) => {
                 e.preventDefault();
                 const selected = info.tataModels?.find(([,slug]) => model === "lcv/" + slug);
-                if (selected) location.assign("/brands/tata-motors/lcv/" + selected[1]);
+                const truck = info.tataTrucks?.find(([,slug])=>model==="trucks/"+slug);
+                if (truck) location.assign("/brands/tata-motors/trucks/"+truck[1]);
+                else if (selected) location.assign("/brands/tata-motors/lcv/" + selected[1]);
                 else if (model) setVeh(model);
               }}
             >
@@ -1301,6 +1312,11 @@ function Finder() {
                     {vehicleLabel(key)} · {fmt(n)} in full shop
                   </option>
                 ))}
+                {!!info.tataTrucks?.length && <optgroup label="Tata Motors · Trucks">
+                  {info.tataTrucks.map(([name,slug,n]) => (
+                    <option key={slug} value={"trucks/"+slug}>Tata {name} · {fmt(n)} parts</option>
+                  ))}
+                </optgroup>}
                 {!!info.tataModels?.length && <optgroup label="Tata Motors · LCV catalogue">
                   {info.tataModels.map(([name,slug,n]) => (
                     <option key={slug} value={"lcv/"+slug}>Tata {name} · {fmt(n)} parts</option>
@@ -1723,6 +1739,11 @@ function Detail({ initial }) {
           <a href="/brands/tata-motors/lcv">LCV</a><ChevronRight />
           <a href={p.manual.list[0][2].split("/").slice(0,-1).join("/")}>{p.manual.list[0][0]}</a><ChevronRight />
           <a href={p.manual.list[0][2]}>{p.manual.list[0][1]}</a>
+        </> : p.truckFit ? <>
+          <a href="/brands/tata-motors">Tata Motors</a><ChevronRight />
+          <a href="/brands/tata-motors/trucks">Trucks</a><ChevronRight />
+          <a href={p.truckFit.list[0][2].split("/").slice(0,-1).join("/")}>{p.truckFit.list[0][0]}</a><ChevronRight />
+          <a href={p.truckFit.list[0][2].split("?")[0]}>{p.truckFit.list[0][1]}</a>
         </> : production && categoryPath(p.cat) ? <>
           <a href="/categories">Categories</a><ChevronRight />
           <a href={categoryPath(p.cat)}>{cats[p.cat]}</a>
@@ -1866,6 +1887,14 @@ function Detail({ initial }) {
       </div>
       <section className="block fit">
         <h2>Catalogue details</h2>
+        {p.truckFit && <>
+          <p>{p.truckFit.description}</p>
+          <details className="truckRefs" open>
+            <summary>Truck catalogue references</summary>
+            <div>{p.truckFit.list.map(([model,group,path]) =>
+              <a key={path} href={path}>{model} · {group}</a>)}</div>
+          </details>
+        </>}
         {p.manual && <>
           <p>{p.manual.description}</p>
           <a className="link" href="/brands/tata-motors/lcv">Tata Motors LCV catalogue</a>
@@ -2957,6 +2986,7 @@ function Store() {
       updateInfo({
         tataLCV: r.tataLCV,
         tataModels: r.tataModels,
+        tataTrucks: r.tataTrucks,
         sample: !!r.sample,
         unavailable: r.unavailable,
         counts: r.counts,

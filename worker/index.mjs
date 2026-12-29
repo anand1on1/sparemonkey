@@ -1,3 +1,4 @@
+import { truckUpload } from "./truck-upload.mjs";
 import { tataUpload } from "./tata-upload.mjs";
 import { Exchange } from "./exchange.mjs";
 import { Commerce } from "./commerce.mjs";
@@ -35,6 +36,8 @@ export default {
       );
     if (path.startsWith("/shop") || path.startsWith("/sb-store/")) {
       if (role !== "admin") return answer("Permission denied", 403);
+      if (request.method === "GET" && path === "/shop/trucks")
+        return answer(truckUpload, 200, "text/html");
       if (request.method === "GET" && path === "/shop/tata")
         return answer(tataUpload, 200, "text/html");
       if (request.method === "GET" && path === "/shop") {
@@ -308,7 +311,7 @@ export class ShopStorage extends DurableObject {
           !admin &&
           !user &&
           (request.method !== "GET" ||
-            !["", "one", "items", "brands", "map", "tataLCV"].includes(payload.op || ""))
+            !["", "one", "items", "brands", "map", "tataLCV", "tataTrucks"].includes(payload.op || ""))
         )
           return Response.json({}, { status: 403 });
         if (user && !/^[0-9a-f]{64}$/.test(user))
