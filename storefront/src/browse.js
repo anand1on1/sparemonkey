@@ -3,9 +3,9 @@ import { names, cats, fmt } from "./common.js";
 const models = { 2523: "Tata 2523", 2518: "Tata LPK 2518 TC BS III", "2528C": "BharatBenz 2528C" };
 export const vehicleLabel = (key) => Object.hasOwn(models, key) ? models[key] : key;
 export const groups = {
-  brands: ["Brands", "Spare parts by brand", "Choose the brand printed on the box or part. Use its part number to find the matching catalogue entry and check prices."],
-  categories: ["Categories", "Spare parts by category", "Start with the system you’re repairing. Narrow the list by brand or vehicle, then compare the numbers on your old and replacement parts."],
-  vehicles: ["Vehicle models", "Spare parts by vehicle model", "Choose a vehicle from the model catalogues. Check the variant and chassis number before ordering a replacement."],
+  brands: ["Brands", "Buy spare parts by brand", "Choose the brand on the box or part. Match the full part number and get a quote for your delivery state."],
+  categories: ["Categories", "Buy truck and bus parts by category", "Start with the system you’re repairing. Filter by brand or vehicle and compare part numbers before you buy."],
+  vehicles: ["Vehicle models", "Buy spare parts by vehicle model", "Choose the vehicle, then check the variant and chassis details. Get a quote for one part or a full workshop list."],
 };
 const tips = [
   "Check the filter type, thread size and sealing diameter against your existing filter.",
@@ -50,10 +50,10 @@ export function describe(group, entry, page = 0) {
   if (!entry) return { heading: groups[group][1], desc: groups[group][2] };
   const { name, n, filter } = entry;
   const category = group === "categories";
-  const heading = (category ? name + " for trucks and buses" : name + " spare parts")
+  const heading = "Buy " + (category ? name.toLowerCase() + " for trucks and buses" : name + " spare parts")
     + (page ? " · Page " + (page + 1) : "");
   const desc = category ? tips[filter.cat] : group === "brands"
-    ? "Browse " + fmt(n) + " " + name + " catalogue entries. Match the part number, check reference prices where listed and request availability for your state."
-    : "Explore " + fmt(n) + " entries for " + name + ". Match the exact part number and confirm the chassis and variant with the parts desk.";
+    ? "Browse " + fmt(n) + " " + name + " catalogue entries. Check your part number and get current prices and availability for your state."
+    : "Explore " + fmt(n) + " entries for " + name + ". Match your chassis and variant, then get a quote from the parts desk.";
   return { heading, desc };
 }

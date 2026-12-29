@@ -1,3 +1,5 @@
+import { office, saleReady, searchTitle, homeTitle, homeDesc, searchLead, quoteContext,
+  quotePath, questions, browseGuide, chassisPrefix } from "./buyer.js";
 import React, {
   useState as useS,
   useEffect as useE,
@@ -73,6 +75,21 @@ const landing = initial?.group ? initial : null;
 const browseLink = (group, key, market, info) => directory(group, { ...info, list: market || [] })
   .find(item => (item.filter.brand || item.filter.vehicle) === key)?.path;
 
+function BuyerHelp({guide={}}) {
+  const isQuote=guide.kind==="quote";
+  const market=["sell","market"].includes(guide.kind);
+  return <section className="buyerHelp" aria-label="Frequently asked questions">
+    <div><h2>Frequently asked questions</h2><a className="allAnswers" href="/faqs">View all FAQs →</a></div>
+    <div className="answerList">{questions(guide).map(([question,answer])=>
+      <details key={question}><summary>{question}</summary><p>{answer}</p></details>)}</div>
+    <div className="partsDesk">
+      <div><h3>{isQuote||market?"Need help from the parts desk?":"Can’t find the right part?"}</h3>
+        <p>{isQuote||market?"Have your part or enquiry number ready.":"Send a part number or a list and get a price for your delivery state."}</p></div>
+      {isQuote||market ? <a className="deskAction" href={"tel:"+office.phone.replaceAll(" ","")}>Call {office.phone}</a> :
+        <a className="deskAction" href={quotePath(guide.quote)}>Get a quote</a>}
+    </div>
+  </section>;
+}
 function BrowseMenu() {
   return (
     <nav className="catalogueNav wrap" aria-label="Browse spare parts">
@@ -336,6 +353,7 @@ function Header() {
       <div className="sbVendorNav">
         <div className="wrap">
           <span>Truck, bus &amp; tractor parts</span>
+          <a href="/faqs">FAQs</a>
           <a href={(production ? "" : LIVE) + "/market"}>
             Used &amp; scrap parts
           </a>
@@ -369,7 +387,7 @@ function Header() {
               Brands <ChevronDown size={15} />
             </button>
             <button onClick={() => action(() => open("bulk"))}>
-              Bulk enquiry
+              Get a quote
             </button>
             <button onClick={() => action(() => go("requests"))}>
               My enquiries
@@ -472,8 +490,9 @@ function Header() {
                   </button>
                   <button onClick={() => action(() => open("bulk"))}>
                     <UploadCloud />
-                    Bulk enquiry
+                    Get a quote
                   </button>
+                  <button onClick={() => location.assign("/faqs")}>Help &amp; FAQs</button>
                   <button onClick={() => action(() => open("garage"))}>
                     <Truck />
                     My garage
@@ -567,8 +586,8 @@ function SearchBar({ value = "", big = false }) {
   const visible = active && (!q.trim() ? past.length > 0 : choices !== null);
   const submit = (term) => {
     const text = term.trim();
-    if(info.tataTrucks?.length && /^MAT[0-9]{6}/.test(norm(text))){
-      location.assign("/brands/tata-motors/trucks?q="+norm(text).slice(0,9));
+    if(info.tataTrucks?.length && chassisPrefix(text)){
+      location.assign("/brands/tata-motors/trucks?q="+chassisPrefix(text));
       return;
     }
     remember(text);
@@ -856,11 +875,11 @@ function Card({ p }) {
             onClick={() =>
               open("checkout", {
                 lines: [{ ...p, qty: 1 }],
-                mode: p.sale && !p.estimate ? "order" : "enquiry",
+                mode: saleReady(p) ? "order" : "enquiry",
               })
             }
           >
-            {p.sale && !p.estimate ? "Order now" : "Enquire"}
+            {saleReady(p) ? "Buy now" : "Get a quote"}
           </button>
         </div>
       </div>
@@ -1227,7 +1246,7 @@ function Finder() {
           Truck &amp; bus spares
         </div>
         <h1>
-          Find the right part<span>.</span>
+          Buy spare parts<span>.</span>
         </h1>
         <div className="ways" role="group" aria-label="How to find parts">
           <button aria-pressed={mode === "part"} onClick={() => choose("part")}>
@@ -1402,14 +1421,18 @@ function Records({ saved = false }) {
     useShop();
   const shelf = !saved && landing?.entry ? landing : null;
   const copy = shelf && describe(shelf.group, shelf.entry, shelf.page);
-  const snapshot = !db.region && shelf ? shelf.result : null;
+  const vehicle = params.scope === "brand" ? "" : veh;
+  const page = Number(params.page || 0);
+  const query = {q: params.q || "", cat: params.cat ?? "", page, brand: params.brand || "", vehicle,
+    ...(shelf?.group === "vehicles" ? {fit:"listed"} : {})};
+  const direct = !saved && initial?.search &&
+    ["q","brand","cat","vehicle","page"].every(k=>String(initial.search[k]??(k==="page"?0:""))===String(query[k]));
+  const snapshot = !db.region && (shelf || direct) ? (shelf||initial).result : null;
   const [res, set] = useS(snapshot),
     [err, fail] = useS(""),
     [rows, layout] = useS(false);
-  const vehicle = params.scope === "brand" ? "" : veh;
   const current = market?.find((m) => m.b === params.brand);
   const rate = current?.discount;
-  const page = Number(params.page || 0);
   useE(() => {
     try {
       layout(localStorage.getItem("sb-view") === "list");
@@ -1425,17 +1448,11 @@ function Records({ saved = false }) {
     const abort = new AbortController();
     set(snapshot);
     fail("");
+    if(snapshot) return;
     get(
       saved
         ? { op: "items", ids: db.saved.map((p) => p.id).join("|") }
-        : {
-            q: params.q || "",
-            cat: params.cat ?? "",
-            page,
-            brand: params.brand || "",
-            vehicle,
-            ...(shelf?.group === "vehicles" ? { fit: "listed" } : {}),
-          },
+        : query,
       abort.signal,
     )
       .then((d) => {
@@ -1446,6 +1463,11 @@ function Records({ saved = false }) {
       });
     return () => abort.abort();
   }, [params, veh, v, saved]);
+  const modelTerm=norm(params.q).replace(/^TATA(MOTORS)?/,"");
+  const matchedModels=!saved&&modelTerm.length>=3&&(!params.brand||params.brand==="T")&&!vehicle?
+    [["trucks",info.tataTrucks],["lcv",info.tataModels]].flatMap(([collection,list])=>
+      (list||[]).filter(([name])=>norm(name).includes(modelTerm)).map(([name,key])=>
+        ["Tata "+name,"/brands/tata-motors/"+collection+"/"+key])).slice(0,5):[];
   const change = (obj) => filter({ ...params, page: 0, ...obj });
   const chips = [
     [names(params.brand), () => change({ brand: "" })],
@@ -1478,7 +1500,13 @@ function Records({ saved = false }) {
         <h1>{copy?.heading || heading}</h1>
         {!saved && <SearchBar value={params.q} />}
       </div>
-      {copy && <p className="catalogueIntro">{copy.desc}</p>}
+      {!saved && <div className="searchContext">
+        <p>{copy?.desc||searchLead}</p>
+        <a href="/vehicles">Browse vehicle models →</a>
+      </div>}
+      {!!matchedModels.length&&<nav className="modelShortcuts" aria-label="Matching model catalogues">
+        <strong>Model catalogues</strong>{matchedModels.map(([name,path])=><a key={path} href={path}>{name} →</a>)}
+      </nav>}
       {params.brand === "T" && <TataLink/>}
       {rate > 0 && !saved && (
         <div className="brandBanner">
@@ -1534,7 +1562,7 @@ function Records({ saved = false }) {
               onClick={() => open("bulk", { q: params.q || "" })}
             >
               <FileUp size={17} />
-              Bulk enquiry
+              Get a bulk quote
             </button>
           </div>
         </>
@@ -1610,8 +1638,8 @@ function Records({ saved = false }) {
           </a>
         </p>
       )}
-      {err ? (
-        <p role="alert">{err}</p>
+      {err || res?.unavailable ? (
+        <p role="alert">{err || "We couldn’t load these parts. Please try again or get a quote from the parts desk."}</p>
       ) : !res ? (
         <p className="loading" role="status">
           Finding parts…
@@ -1683,6 +1711,10 @@ function Records({ saved = false }) {
           </button>
         </Empty>
       )}
+      {!saved && <BuyerHelp guide={{
+        ...(shelf ? browseGuide(shelf.group,shelf.entry,copy.desc) : {kind:"search"}),
+        quote:{pn:params.q||"",model:vehicleLabel(vehicle),category:cats[params.cat]}
+      }} />}
     </div>
   );
 }
@@ -1713,7 +1745,7 @@ function Detail({ initial }) {
         <a href={sbRoot + "/"}>Return to shop</a>
       </Empty>
     );
-  const sale = p.sale && qty <= p.stock;
+  const sale = saleReady(p,qty);
   const ask = () =>
     open("checkout", {
       lines: [{ ...p, qty }],
@@ -1723,12 +1755,8 @@ function Detail({ initial }) {
     if (await post("cart", { id: p.id, qty })) open("cart");
   };
   const buttonLabel = sale
-    ? "Order now · " + money(qty * p.sale + p.ship)
-    : p.discount
-      ? "Enquire at " + p.discount + "% off"
-      : p.onRequest
-        ? "Request this rate"
-        : "Request price & availability";
+    ? "Buy now · " + money(qty * p.sale + (p.ship||0))
+    : p.discount ? "Get a quote · "+p.discount+"% off" : "Get a quote";
   return (
     <>
       <div className="crumb">
@@ -1857,7 +1885,7 @@ function Detail({ initial }) {
                 p.dispatch +
                 " · " +
                 (p.ship ? money(p.ship) + " freight" : "Freight included")
-              : "Confirm the current price, vehicle fit and dispatch time before ordering."}
+              : "Get a quote to check the current price, vehicle fit and dispatch time before you buy."}
           </p>
           <div className="line productActions">
             <span>Quantity</span>
@@ -1948,6 +1976,7 @@ function Detail({ initial }) {
           <CatalogCards list={similar} />
         </section>
       )}
+      <BuyerHelp guide={{kind:"part",part:p,quote:{pn:p.pn}}}/>
     </>
   );
 }
@@ -2067,6 +2096,7 @@ function Garage() {
         Choose a model to see parts listed for that vehicle. Check your variant
         and part number before ordering.
       </p>
+      <a className="allAnswers" href="/vehicles">Browse all model catalogues →</a>
       {info.vehicles.length > 6 && (
         <Field
           title="Find a vehicle"
@@ -2164,6 +2194,7 @@ function Checkout({
   lines,
   listing,
   listingVersion,
+  note = "",
   mode = "enquiry",
   fromCart = false,
 }) {
@@ -2246,6 +2277,7 @@ function Checkout({
       <Field title="Vehicle details or instructions">
         <textarea
           name="message"
+          defaultValue={note}
           placeholder="Variant, chassis details or preferred delivery date"
         />
       </Field>
@@ -2260,7 +2292,26 @@ function Checkout({
     </form>
   );
 }
-function Bulk({ q = "" }) {
+function QuotePage() {
+  const {params}=useShop();
+  const {note,pn}=quoteContext(params);
+  return <>
+    <nav className="crumb" aria-label="Breadcrumb"><a href="/">Home</a><ChevronRight/>Get a quote</nav>
+    <div className="quotePage">
+      <section><span className="smallHeading">SpareBucket parts desk</span>
+        <h1>Get a spare parts quote</h1>
+        <p>Request a price and stock check for one part or a workshop list.</p>
+        {note&&<div className="quoteVehicle"><b>Your selection</b><p>{note}</p><small>You can edit these details at review.</small></div>}
+        <ol><li>Choose the delivery state.</li><li>Enter part numbers or upload your list.</li>
+        <li>Review quantities and vehicle details before sending.</li></ol>
+        <a className="allAnswers" href="/?view=requests">Track a previous enquiry →</a>
+      </section>
+      <section className="quoteForm"><h2>Parts required</h2><Bulk q={pn} note={note}/></section>
+    </div>
+    <BuyerHelp guide={{kind:"quote"}}/>
+  </>;
+}
+function Bulk({ q = "", note = "" }) {
   const { open, busy } = useShop();
   const [text, write] = useS(q),
     [err, fail] = useS(""),
@@ -2268,7 +2319,7 @@ function Bulk({ q = "" }) {
   return (
     <div className="stack">
       <Delivery />
-      <p>Enter one part number per line. Add a comma and quantity if needed.</p>
+      <p>Enter one part number or description per line. Add a comma and quantity if needed. Up to 100 lines.</p>
       <label className="drop">
         <FileUp />
         <b>{loading ? "Reading file…" : "Choose a parts list"}</b>
@@ -2316,7 +2367,7 @@ function Bulk({ q = "" }) {
             });
           if (lines.length > 100)
             return fail("Use 100 lines or fewer per enquiry.");
-          open("checkout", { lines });
+          open("checkout", { lines, note });
         }}
       >
         Review enquiry
@@ -2796,7 +2847,7 @@ const dialogs = {
   credits: ["Photo credits", PhotoCredits],
   garage: ["My garage", Garage],
   cart: ["Your cart", Cart],
-  bulk: ["Bulk enquiry", production ? Bulk : Handoff],
+  bulk: ["Get a quote", production ? Bulk : Handoff],
   checkout: ["Review your request", production ? Checkout : Handoff],
   profile: [
     production ? "Delivery details" : "About the preview",
@@ -2906,7 +2957,7 @@ function Store() {
       sbRoot +
       "/" +
       (page === "home" ? "" : "?" + new URLSearchParams({ view: page, ...p }));
-    if (production && (initial || location.pathname !== "/")) return location.assign(url);
+    if (production && location.pathname !== "/") return location.assign(url);
     history.pushState({}, "", url);
     window.scrollTo(0, 0);
   };
@@ -2956,6 +3007,7 @@ function Store() {
       if (production && /^\/(market|sell)\/?$/.test(path))
         next = path.split("/")[1];
       else if (production && path === "/privacy") next = "privacy";
+      else if (production && path === "/get-quote") next = "quote";
       else if (production && page === "requests") next = "requests";
       else if (path.startsWith("/part/")) {
         next = "part";
@@ -2970,6 +3022,11 @@ function Store() {
         next = path.split("/")[1];
       }
       close();
+      if(path==="/" && ["workshop","garage","cart","credits"].includes(p.panel)){
+        open(p.panel);
+        history.replaceState({}, "", "/");
+        delete p.panel;
+      }
       route(next);
       setParams(p);
     }
@@ -2977,6 +3034,29 @@ function Store() {
     window.addEventListener("popstate", sync);
     return () => window.removeEventListener("popstate", sync);
   }, []);
+  useE(()=>{
+    if(!production || location.pathname!=="/" || view==="loading")return;
+    const home=view==="home";
+    document.title=home?homeTitle:view==="search"?searchTitle(params.q):
+      (view==="requests"?"My enquiries":"Saved parts")+" | SpareBucket";
+    document.querySelector('meta[name="description"]')?.setAttribute("content",home?homeDesc:
+      view==="search"?searchLead:"Your saved parts and requests on SpareBucket.");
+    const robots=document.querySelector('meta[name="robots"]');
+    const canonical=document.querySelector('link[rel="canonical"]');
+    if(home){
+      robots?.remove();
+      if(!canonical){
+        const link=document.createElement("link");
+        link.rel="canonical";link.href=LIVE+"/";document.head.append(link);
+      }
+    }else{
+      canonical?.remove();
+      if(!robots){
+        const meta=document.createElement("meta");
+        meta.name="robots";meta.content="noindex,follow";document.head.append(meta);
+      }
+    }
+  },[view,params]);
   useE(() => {
     let active = true;
     setMarket(null);
@@ -3135,6 +3215,7 @@ function Store() {
       <Header />
       <main className="wrap">
         {production && view === "requests" && <Tickets />}
+        {production && view === "quote" && <QuotePage/>}
         {production && view === "privacy" && <Privacy />}
         {info.unavailable && (
           <p className="notice">
@@ -3173,6 +3254,8 @@ function Store() {
             </div>
           </>
         )}
+        {["home","blogs","news","directory","market","sell","requests"].includes(view) &&
+          <BuyerHelp guide={view==="directory"?browseGuide(landing.group):{kind:view}}/>}
       </main>
       {compare.length > 0 &&
         ["home", "search", "saved", "part"].includes(view) && (

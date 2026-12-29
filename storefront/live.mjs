@@ -1,3 +1,5 @@
+import {shell,faqPage,searchPage,basicPage} from "./storefront-shell.mjs";
+import {topics,office,pricingCopy,homeTitle,homeDesc,searchTitle,searchLead,chassisPrefix} from "./src/buyer.js";
 import { lcvPage, homePage, browsePage, partPage, sitemapPaths, escape, schema } from "./seo.mjs";
 import { names, productTitle, url as partPath } from "./src/common.js";
 const domain = "https://sparebucket.in";
@@ -193,7 +195,7 @@ async function map(env, page) {
     return new Response("Not found", { status: 404 });
   const [root, row] = page ? ["urlset", "url"] : ["sitemapindex", "sitemap"];
   const paths = page
-    ? [...(page === 1 ? ["/", "/blogs", "/news"] : []), ...ids.map(partPath)]
+    ? [...(page === 1 ? ["/", "/blogs", "/news", "/faqs", "/get-quote", "/market"] : []), ...ids.map(partPath)]
     : Array.from({ length: pages }, (_, n) => "/sitemap-" + (n + 1) + ".xml");
   if (!page) paths.push("/sitemap-catalogue.xml");
   if (!page && tataLCV) paths.push("/sitemap-tata-lcv.xml");
@@ -266,13 +268,26 @@ export async function live(request, env, sanitize) {
     }
     const isLCV = /^\/brands\/tata-motors\/(?:lcv|trucks)(?:\/|$)/.test(path);
     const isPart = path.startsWith("/part/");
+    if (["/faqs/","/faq/","/faq","/get-quote/"].includes(path))
+      return Response.redirect(domain+(path.startsWith("/faq")?"/faqs":"/get-quote")+u.search,308);
+    const isFAQ=path==="/faqs", isQuote=path==="/get-quote";
+    const view=u.searchParams.get("view");
+    if(path==="/search"||path==="/search/"){
+      const target=new URL("/",domain);
+      target.search=u.search;
+      target.searchParams.set("view","search");
+      return Response.redirect(target.href,302);
+    }
+    const isSearch=path==="/"&&view==="search";
+    if(isSearch&&chassisPrefix(u.searchParams.get("q")))
+      return Response.redirect(domain+"/brands/tata-motors/trucks?q="+chassisPrefix(u.searchParams.get("q")),302);
     if (/^\/vehicles\/2523(?:\/page\/[1-9]\d{0,4})?$/.test(path))
       return Response.redirect(domain + path.replace("/2523", "/tata-2523") + u.search, 308);
     const browse = /^\/(brands|categories|vehicles)(\/|$)/.test(path);
     if (browse && (path.endsWith("/") || path.endsWith("/page/1")))
       return Response.redirect(domain + path.replace(/(?:\/page\/1)?\/?$/, "") + u.search, 308);
     if (
-      !isPart && !browse &&
+      !isPart && !browse && !isFAQ && !isQuote &&
       !/^\/(?:blogs\/?|news\/?|sell\/?|market\/?|privacy)?$/.test(path)
     ) {
       if (
@@ -288,20 +303,17 @@ export async function live(request, env, sanitize) {
       res.headers.delete("X-Robots-Tag");
       return res;
     }
-    let title = "SpareBucket | Truck and bus spare parts in India",
-      desc =
-        "Search spare parts by part number, brand or model. Check delivery-state discounts and request a quote.",
-      canonical = domain + path,
-      rich = "", body = "", initial = null;
+    let title=homeTitle, desc=homeDesc, guide={kind:"home"},
+      canonical=domain+path,rich="",body="",initial=null;
     if (isLCV) {
       const result = await lcvPage(path, u.searchParams.get("q") || "",
         p => catalogue(env,p), u.searchParams.get("view"),u.searchParams.get("vc")||"");
       if (!result) return new Response("Catalogue page not found", {status:404});
-      ({title,desc,body,rich} = result);
+      ({title,desc,body,rich,guide} = result);
     } else if (browse) {
       const result = await browsePage(path, read);
       if (!result) return new Response("Catalogue page not found", { status: 404 });
-      ({ title, desc, body, rich, initial } = result);
+      ({ title, desc, body, rich, initial, guide } = result);
     } else if (isPart) {
       let id;
       try {
@@ -319,22 +331,8 @@ export async function live(request, env, sanitize) {
       const part = partPage(p, await read({ op: "brands" }));
       body = part.body;
       initial = part.initial;
-      title = [productTitle(p), names(p.b), p.pn, "SpareBucket"].join(" | ");
-      desc =
-        names(p.b) +
-        " " +
-        p.pn +
-        " · " +
-        productTitle(p) +
-        ". Check vehicle compatibility, discounts and availability.";
-      if (p.truckFit) {
-        title = ["Tata Motors " + p.pn, p.truckFit.name, "SpareBucket"].join(" | ");
-        desc = p.truckFit.description;
-      }
-      if (p.manual) {
-        title = ["Tata Motors " + p.pn, p.manual.name, "SpareBucket"].join(" | ");
-        desc = p.manual.description;
-      }
+      guide=part.guide;
+      ({title,desc}=pricingCopy(p));
       // A catalogue MRP or an estimate is not a purchasable offer.
       const item = p.sale > 0 && p.stock > 0 ? {
         "@type": "Product", name: productTitle(p),
@@ -349,13 +347,59 @@ export async function live(request, env, sanitize) {
         identifier: { "@type": "PropertyValue", propertyID: "MPN", value: p.pn },
       };
       rich = schema({ ...item, url: canonical, description: desc }) + part.rich;
-    } else if (path === "/privacy") {
-      title = "How we use your details | SpareBucket";
-      desc = "Information about cookies, enquiries and stored orders.";
-    } else if (path !== "/")
-      title = path.startsWith("/news")
-        ? "Spare parts news | SpareBucket"
-        : "Workshop guides | SpareBucket";
+    } else if(isFAQ){
+      title="Spare parts FAQs | Fit, prices, quotes and orders | SpareBucket";
+      desc="Learn how to buy truck parts, check a Tata chassis prefix, get a quote, track enquiries and list used or surplus stock.";
+      guide=null;
+      body=faqPage();
+      rich=schema({"@type":"FAQPage",name:"Frequently asked questions",url:canonical,
+        mainEntity:topics.flatMap(([, ,rows])=>rows.map(([name,text])=>({
+          "@type":"Question",name,acceptedAnswer:{"@type":"Answer",text}
+        })))});
+    } else if(isQuote){
+      title="Get a spare parts quote | SpareBucket";
+      desc="Get a price and availability check for one part or a workshop list. Enter part numbers or upload an Excel, CSV, PDF or text file.";
+      guide={kind:"quote"};
+      body=basicPage("Get a spare parts quote",desc,"tel:"+office.phone.replaceAll(" ",""),"Call the parts desk");
+    } else if(isSearch){
+      const filters={};
+      for(const [k,n] of Object.entries({q:90,cat:2,brand:80,vehicle:80,page:5})){
+        const value=u.searchParams.get(k);
+        if(!value)continue;
+        if(value.length>n||/[\x00-\x1f]/.test(value)||(["cat","page"].includes(k)&&!/^\d+$/.test(value)))
+          return new Response("Invalid search",{status:400});
+        filters[k]=value;
+      }
+      if(u.searchParams.get("scope")==="brand")delete filters.vehicle;
+      const result=await read(filters);
+      title=searchTitle(filters.q);
+      desc=searchLead;
+      guide={kind:"search"};
+      body=searchPage(filters,result);
+      initial={search:filters,result};
+    } else if(path==="/privacy"){
+      title="How we use your details | SpareBucket";
+      desc="Information about cookies, enquiries and stored orders.";
+      guide=null;
+    } else if(path!=="/"){
+      const kind=path.split("/")[1];
+      guide={kind};
+      const [heading,summary]={
+        news:["Spare parts news","Read the latest updates from the SpareBucket parts desk."],
+        blogs:["Workshop guides","Learn how to identify parts and prepare your workshop requirements."],
+        sell:["Seller centre","List new, used, surplus and scrap parts for review."],
+        market:["Buy used and surplus spare parts","Check reviewed seller listings by state. Scrap listings are for recycling only."],
+      }[kind];
+      title=heading+" | SpareBucket";
+      desc=summary;
+      canonical=domain+"/"+kind;
+      body=basicPage(heading,desc,"/faqs","Read the FAQs");
+    } else if(view){
+      const name=view==="saved"?"Saved parts":view==="requests"?"Enquiries and orders":"Spare parts";
+      title=name+" | SpareBucket";
+      desc="Open SpareBucket on the browser you used to save parts and send enquiries.";
+      guide=null;
+    }
     const res = await env.ASSETS.fetch(domain + "/");
     if (!res.ok)
       return new Response("Temporarily unavailable", { status: 503 });
@@ -369,20 +413,15 @@ export async function live(request, env, sanitize) {
     ])
       headers.delete(k);
     headers.set("Cache-Control", "no-cache");
-    if (path.startsWith("/sell")) {
-      title = "Seller centre | SpareBucket";
-      desc = "Manage your SpareBucket listings.";
-    }
-    if (path.startsWith("/market")) {
-      title = "Used, scrap and surplus spare parts | SpareBucket";
-      desc = "Browse reviewed listings by part and state.";
-    }
     const noIndex =
       (isLCV && (u.searchParams.has("q") || u.searchParams.has("vc"))) ||
-      path.startsWith("/sell") ||
+      path.startsWith("/sell") || u.searchParams.has("panel") ||
+      (isQuote && u.searchParams.size>0) ||
       u.searchParams.has("view") ||
       u.searchParams.has("post");
-    if (path === "/" && !noIndex) body = homePage(title, desc);
+    if (path === "/" && !noIndex) body = homePage("Buy truck and bus spare parts online", desc);
+    if(!body)body=basicPage(title.split(" | ")[0],desc,"/faqs","Read the FAQs");
+    body=shell(body,guide);
     // Public Search Console ownership tag for the HTTPS storefront only.
     const head =
       (path === "/" && !noIndex
@@ -399,7 +438,7 @@ export async function live(request, env, sanitize) {
       ? ' data-catalogue="' + escape(JSON.stringify(initial)) + '"' : "") + '></div>';
     // The model catalogue is server-rendered and uses native navigation and search.
     const template = await res.text();
-    const text = (isLCV ? template.replace(/<script type="module" src="[^"]+"><\/script>/g, "") : template)
+    const text = (isLCV || isFAQ ? template.replace(/<script type="module" src="[^"]+"><\/script>/g, "") : template)
       .replace(
         /<title>.*?<\/title>/,
         () => "<title>" + escape(title) + "</title>",

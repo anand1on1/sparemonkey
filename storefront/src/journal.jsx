@@ -1,3 +1,4 @@
+import {office} from "./buyer.js";
 import React from "react";
 import stories from "./stories.json";
 const chooseImage = (n) => "/sb-store/part-" + n + ".webp";
@@ -99,8 +100,11 @@ export function PageFoot({ ctx }) {
         </div>
         <div className="sb6Cols">
           <section>
-            <h3>{t("Shop parts", "पार्ट्स खरीदें")}</h3>
-            {nav(t("All spare parts", "सभी स्पेयर पार्ट्स"), ctx.all)}
+            <h3>{t("Buy spare parts", "पार्ट्स खरीदें")}</h3>
+            <a href="/?view=search">{t("All spare parts","सभी स्पेयर पार्ट्स")}</a>
+            <a href="/brands">{t("Shop by brand","ब्रांड से खोजें")}</a>
+            <a href="/categories">{t("Shop by category","श्रेणी से खोजें")}</a>
+            <a href="/vehicles">{t("Shop by vehicle","वाहन से खोजें")}</a>
             {nav(t("Used spare parts", "पुराने स्पेयर पार्ट्स"), used)}
             {nav(t("Surplus stock", "अतिरिक्त स्टॉक"), ctx.stock)}
             {ctx.sell && nav(t("Seller centre", "विक्रेता केंद्र"), ctx.sell)}
@@ -112,13 +116,16 @@ export function PageFoot({ ctx }) {
             <h3>{t("Workshop & support", "वर्कशॉप और सहायता")}</h3>
             {nav(t("Workshop job cards", "वर्कशॉप जॉब कार्ड"), ctx.work)}
             {nav(t("My garage", "मेरा गैराज"), ctx.garage)}
-            {nav(t("Parts enquiry", "पार्ट्स पूछताछ"), ctx.bulk)}
+            <a href="/get-quote">{t("Get a quote","कोटेशन पाएं")}</a>
             {ctx.requests &&
               nav(t("Track enquiries", "पूछताछ ट्रैक करें"), ctx.requests)}
-            {nav(t("Help centre", "सहायता केंद्र"), ctx.help)}
+            <a href="/faqs">{t("Help & FAQs","सहायता और सामान्य प्रश्न")}</a>
+            {nav(t("Delivery details","डिलीवरी का पता"),ctx.help)}
           </section>
           <section>
             <h3>{t("Explore", "और जानें")}</h3>
+            <a href="/brands/tata-motors/trucks">{t("Tata truck catalogue","टाटा ट्रक कैटलॉग")}</a>
+            <a href="/brands/tata-motors/lcv">{t("Tata LCV catalogue","टाटा एलसीवी कैटलॉग")}</a>
             <StoryLink ctx={ctx} kind="blogs">
               {blog}
             </StoryLink>
@@ -143,38 +150,34 @@ export function PageFoot({ ctx }) {
           </section>
           <section className="sb6Contact">
             <h3>{t("UrbanFleet office", "UrbanFleet कार्यालय")}</h3>
-            <strong>urbanFleet Technology Private Limited</strong>
+            <strong>{office.company}</strong>
             <address>
               <PageIcon type="pin" />
-              <span>
-                Omaxe Celebration Mall, Sector 48,
-                <br />
-                Sohna Road, Gurugram, Haryana, India
-              </span>
+              <span>{office.address}</span>
             </address>
             <a
               className="sb6Map"
-              href="https://www.google.com/maps/search/?api=1&query=Omaxe%20Celebration%20Mall%2C%20Sector%2048%2C%20Sohna%20Road%2C%20Gurugram%2C%20Haryana%2C%20India"
+              href={"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(office.address)}
               target="_blank"
               rel="noopener noreferrer"
             >
               {t("View on map", "मैप पर देखें")}{" "}
               <PageIcon type="diagonal" size={15} />
             </a>
-            <a href="tel:+917909083806">
+            <a href={"tel:"+office.phone.replaceAll(" ","")}>
               <PageIcon type="phone" size={18} />
-              +91 79090 83806
+              {office.phone}
             </a>
-            <a href="mailto:admin@carbounty.com?subject=SpareBucket%20enquiry">
+            <a href={"mailto:"+office.email+"?subject=SpareBucket%20enquiry"}>
               <PageIcon type="mail" size={18} />
-              admin@carbounty.com
+              {office.email}
             </a>
           </section>
         </div>
         <div className="sb6Bottom">
           <div>
             <span>© {new Date().getFullYear()} SpareBucket</span>
-            <span>CIN U82990HR2026PTC143108</span>
+            <span>CIN {office.cin}</span>
           </div>
           <div>
             <a href={"https://sparebucket.in/privacy"}>

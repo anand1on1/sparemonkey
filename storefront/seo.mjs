@@ -1,17 +1,15 @@
+import {escape} from "./storefront-shell.mjs";
+import {quotePath,browseGuide} from "./src/buyer.js";
+export {escape};
 import { names, productTitle, url, cats, money, fmt, pic } from "./src/common.js";
 import { categoryPath, directory, groups, describe, pagePath } from "./src/browse.js";
 
 const origin = "https://sparebucket.in";
-export const escape = (s) => String(s).replaceAll("&", "&amp;").replaceAll("<", "&lt;")
-  .replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 export const schema = data => '<script type="application/ld+json">' +
   JSON.stringify({ "@context": "https://schema.org", ...data }).replaceAll("<", "\\u003c") + "</script>";
 const a = (path, label) => '<a href="' + escape(path) + '">' + escape(label) + "</a>";
 const home = ["Home", "/"];
-const navigation = '<nav class="catalogueNav" aria-label="Browse spare parts">' +
-  Object.entries(groups).map(([key, [name]]) => a("/" + key, name)).join("") + "</nav>";
-const frame = body => '<div id="catalogue-start" class="wrap catalogueStart">' +
-  '<a href="/" class="catalogueLogo">SpareBucket</a>' + navigation + body + "</div>";
+const frame = body => body;
 const crumbs = path => ({
   html: '<nav class="crumb" aria-label="Breadcrumb">' + path.map(([name, href], i) =>
     i === path.length - 1 ? escape(name) : a(href, name)).join(" › ") + "</nav>",
@@ -73,7 +71,8 @@ export async function browsePage(path, read) {
   }
   const {html, rich} = crumbs(trail);
   return {
-    title: heading + " | SpareBucket", desc: (page ? "Page " + (page + 1) + ". " : "") + desc,
+    guide: browseGuide(group,entry,desc),
+    title: heading + " | SpareBucket", desc: (page ? "Page " + (page + 1) + ". " : "") + desc + (group==="categories"&&entry?" Get a quote for "+entry.name.toLowerCase()+" by part number.":""),
     initial,
     body: frame(html + "<h1>" + escape(heading) + "</h1><p>" + escape(desc) + "</p>" +
       (info.tataTrucks && (!slug || entry?.filter.brand === "T") ?
@@ -128,7 +127,7 @@ export function partPage(p, info) {
   const edition = !sale && p.edition && (p.mrp || p.listPrice) ? " · " + p.edition : "";
   const guide = category ? describe("categories", directory("categories")[p.cat]).desc : "";
   return {
-    rich, initial: { path: url(p), item: p },
+    rich, guide:{kind:"part",part:p,quote:{pn:p.pn}}, initial: { path: url(p), item: p },
     body: frame(html + '<main class="publicPart">' + image + '<div><h1>' +
       escape(name) + '</h1><dl>' + specs + '</dl>' +
       (p.truckFit ? "<p>"+escape(p.truckFit.description)+"</p><details class=truckRefs open><summary>Truck catalogue references</summary><div>" +
@@ -140,6 +139,7 @@ export function partPage(p, info) {
             chassis ? "Chassis " + chassis : ""].filter(Boolean).join(" · ")) + "</small></div>").join("") : "") +
       (p.catalogueDetail ? "<p>" + escape(p.catalogueDetail) + "</p>" : "") +
       '<p><strong>' + escape(price + edition) + "</strong></p>" +
+      '<a class="deskAction" href="'+escape(quotePath({pn:p.pn}))+'">Get a quote</a>'+
       '<h2>Before ordering</h2><p>' + escape(guide) +
       ' Confirm the part number, vehicle variant and current price with the parts desk.</p></div></main>'),
   };
@@ -187,15 +187,20 @@ export async function lcvPage(path, query, read, view = "", vc="") {
   else if (q) trail.push(["Search results",path+"?q="+encodeURIComponent(q)]);
   if (data.page > 1) trail.push(["Page " + data.page,path]);
   const {html,rich} = crumbs(trail);
+  const guide={kind:"model",name:model?"Tata "+data.model:"",truck:trucks,
+    quote:{model:model?"Tata "+data.model:"",category:data.category||"",vc:data.vc||"",
+      pn:q&&data.rows?.some(([pn])=>pn===q.toUpperCase())?q.toUpperCase():""}};
   if (model && !category && data.profile && !fullList && !q)
-    return modelPage(data,base,html,rich,root,label);
+    return modelPage(data,base,html,rich,root,label,guide);
   const count = fmt(data.total) + (data.total === 1 ? " part number" : " part numbers");
   const heading = (model ? "Tata " + data.model + (category ? " · " + data.category : " spare parts")
     : "Tata Motors "+(trucks?"truck":label)+" parts catalogue") + (data.page > 1 ? " · Page " + data.page : "");
   const hint = trucks ? (!model ? "Search by model, part number or chassis prefix (MAT followed by six digits)." :
     data.tag+". Match the chassis prefix and vehicle configuration before ordering.") : !model ? "Choose a model to browse its parts. This collection includes related truck and bus variants."
     : data.tag + ((category || fullList || q) ? ". Check the assembly dates and chassis code before ordering." : ". Choose a category to see part numbers.");
-  const desc = heading + ". " + count + ". " + hint;
+  const shopTitle = "Buy "+(model ? "Tata "+data.model+(category?" "+data.category+" parts":" spare parts")
+    : "Tata Motors "+(trucks?"truck":label)+" spare parts") + (data.page>1?" · Page "+data.page:"");
+  const desc = shopTitle + ". Browse " + count + " and get a quote by part number. " + hint;
   const picks = [];
   const cards = data.cards.map(([name,detail,slug,n,photo,config,term]) => {
     const href = base + "/" + slug + (config?"?vc="+encodeURIComponent(config):term?"?q="+encodeURIComponent(term):vcLink(data));
@@ -223,7 +228,9 @@ export async function lcvPage(path, query, read, view = "", vc="") {
   const form = '<form method="get" action="' + escape(base) + '" role="search">' + vcField(data) +
     '<input type="search" name="q" maxlength="90" aria-label="Search these parts" placeholder="' + (trucks&&!model?"Model, MAT prefix or part number":"Part number, name or assembly") + '" value="' +
     escape(q) + '"><button type="submit">Search</button></form>';
-  const intro = '<div class="lcvLead"><h1>' + escape(heading) + '</h1><p>' + escape(hint) + '</p>' + form + '</div>';
+  const intro = '<div class="lcvLead"><h1>' + escape(heading) + '</h1><p>' + escape(hint) + '</p>' + form +
+    '<div class="catalogueOffer">'+a(quotePath(guide.quote),"Get a quote →")+
+    '<span>Open a part number to check prices and availability.</span></div></div>';
   const sub = q ? "Results for “" + q + "”" : fullList ? "All part numbers" :
     category ? "Parts by assembly" : model ? "Categories" : "Models";
   const body = frame(html + '<main class="lcv">' + intro + variants(data,base,q,view) + '<div class="lcvSummary"><h2>' + escape(sub) +
@@ -232,7 +239,7 @@ export async function lcvPage(path, query, read, view = "", vc="") {
       : (trucks&&data.vc?'<p>No matching parts for this configuration. Clear the configuration to check other variants.</p>':
          '<p>Try a shorter name or check the complete number on your part.</p>')) + paging +
     '<p>' + (base === root ? a("/brands/tata-motors","All Tata Motors parts") : a(root,"Browse all models")) + '</p></main>');
-  return {body,desc,title:heading + " | SpareBucket",rich:rich + schema({
+  return {body,desc,guide,title:shopTitle+" | SpareBucket",rich:rich + schema({
     "@type":"CollectionPage", name:heading, url:origin + path, description:desc,
     mainEntity:{"@type":"ItemList",itemListElement:picks.map(([name,href],i) => ({
       "@type":"ListItem",position:i+1,name,url:origin + href,
@@ -241,15 +248,15 @@ export async function lcvPage(path, query, read, view = "", vc="") {
 }
 
 // A single permanent destination for each model, linked by the vehicle and LCV directories.
-function modelPage(data, base, breadcrumb, breadcrumbSchema,root,label) {
+function modelPage(data, base, breadcrumb, breadcrumbSchema,root,label,guide) {
   const {model,tag,total,cards,profile} = data;
   const {years,tables,samples,related} = profile;
   const name = "Tata " + model;
   const heading = name + " spare parts";
   const count = fmt(total) + (total === 1 ? " part number" : " part numbers");
   const categories = cards.length + (cards.length === 1 ? " category" : " categories");
-  const desc = "Find " + count + " for the " + name + " across " + categories +
-    ". " + tag + ". Search by part number or assembly.";
+  const desc = "Buy " + name + " spare parts online. Find " + count + " across " + categories +
+    ". Get a quote by part number or assembly.";
   const yearLabel = years.length > 1 ? "Catalogue editions" : "Catalogue edition";
   const allParts = base + "?view=parts"+vcLink(data,"&");
   const items = [];
@@ -277,7 +284,9 @@ function modelPage(data, base, breadcrumb, breadcrumbSchema,root,label) {
     '<h1>' + escape(heading) + '</h1><p>' + escape(tag) + '</p>' +
     '<form role="search" method="get" action="' + escape(base) + '">' + vcField(data) +
     '<input type="search" name="q" maxlength="90" required aria-label="Search parts for ' + escape(name) +
-    '" placeholder="Part number, name or assembly"><button type="submit">Search</button></form></div>' +
+    '" placeholder="Part number, name or assembly"><button type="submit">Search</button></form>' +
+    '<div class="catalogueOffer">'+a(quotePath(guide.quote),"Get a quote →")+
+    '<span>Choose a category to check parts before you buy.</span></div></div>' +
     '<div class="modelFacts"><dl>' +
     '<div><dt>Part numbers</dt><dd>' + a(allParts,fmt(total) + " →") + '</dd></div>' +
     '<div><dt>Categories</dt><dd>' + a("#categories",fmt(cards.length) + " →") + '</dd></div>' +
@@ -293,7 +302,7 @@ function modelPage(data, base, breadcrumb, breadcrumbSchema,root,label) {
     'A catalogue can cover more than one build date or variant.</p>' + siblings +
     '<div class="modelFoot">' + a(root,label==="LCV"?"All Tata LCV models":"All Tata truck models") + a("/vehicles","All vehicle models") +
     a("/brands/tata-motors","All Tata Motors parts") + '</div></main>';
-  return {body:frame(breadcrumb + body),desc,title:heading + " | SpareBucket",
+  return {body:frame(breadcrumb + body),desc,guide,title:"Buy "+heading + " | SpareBucket",
     rich:breadcrumbSchema + schema({
       "@type":"CollectionPage",name:heading,description:desc,url:origin+base,
       isPartOf:{"@type":"CollectionPage",name:"Tata Motors "+(root===truckRoot?"truck":label)+" parts catalogue",url:origin+root},

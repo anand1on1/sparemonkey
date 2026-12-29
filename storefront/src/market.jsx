@@ -251,7 +251,8 @@ export function Market() {
       <div className="exchangeTitle">
         <div>
           <h1>{titles[kind] || "Seller marketplace"}</h1>
-          <p>Shop listings reviewed by the SpareBucket parts desk.</p>
+          <p>{kind==="Scrap" ? "Get a quote for scrap and recycling material. These listings are for recovery only." :
+            "Buy from reviewed listings. Check the condition and get a quote for your delivery location."}</p>
         </div>
         <a className="btn primary" href="/sell">
           <Store size={19} />

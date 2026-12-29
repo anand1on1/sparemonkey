@@ -342,3 +342,121 @@ a.tataLink:hover { background:#e6ebfe; }
 .truckSelector div a,.truckRefs div a { padding:9px 12px; border-radius:8px; background:#e9eeff; color:#3936a0; font-weight:650; overflow-wrap:anywhere; }
 .truckMore,.truckRefs { margin:8px 0 16px; line-height:1.6; }
 .truckRefs summary,.truckMore summary,.truckMore a { color:var(--violet); cursor:pointer; font-weight:700; }
+
+/* Buyer navigation, available without a signed-in shopping session. */
+.catalogueMast { border-bottom:1px solid var(--line); }
+.catalogueMast .wrap,.catalogueMark,.mastTools,.searchContext,.modelShortcuts,.catalogueOffer,.nativeSearch,.partsDesk,.helpHero {
+  display:flex; align-items:center; gap:18px;
+}
+.catalogueMast .wrap { min-height:78px; justify-content:space-between; gap:24px; }
+.catalogueMark { color:var(--ink); font:800 1.64rem/1.25 var(--head); letter-spacing:-.065em; gap:0; }
+.catalogueMark svg { margin-right:9px; }
+.catalogueMark span,.catalogueMark svg,.allAnswers,.catalogueMast nav a:hover,.searchContext a,.modelShortcuts a { color:var(--violet); }
+.catalogueMast nav,.mastTools { font-weight:600; font-size:.96rem; gap:22px; }
+.catalogueMast nav { display:flex; }
+.catalogueMast a:not(.deskAction):hover,.allAnswers:hover,.modelShortcuts a:hover,.searchContext a:hover { text-decoration:underline; text-underline-offset:4px; }
+.deskAction {
+  padding:12px 21px; min-height:44px; border-radius:10px; display:inline-flex; align-items:center; justify-content:center;
+  line-height:1.35; font:700 1rem/1.35 var(--read); color:#fff; background:var(--violet); flex-shrink:0;
+}
+.deskAction:hover { background:#3b349d; color:white; }
+.catalogueOffer { gap:10px 18px; margin-top:18px; flex-wrap:wrap; font-size:.95rem; }
+.catalogueOffer a,.allAnswers,.searchContext a { font-weight:700; }
+.catalogueOffer a { color:var(--violet); }
+.catalogueOffer a:hover { text-decoration:underline; text-underline-offset:4px; }
+.modelHead .catalogueOffer { color:#dce6ff; }
+.modelHead .catalogueOffer a { color:white; text-decoration:underline; text-underline-offset:4px; }
+.modelHead .modelIdentity p { color:#e1e8ff; }
+.modelHead .modelFacts a { color:#fff; }
+.catalogueStart .crumb { flex-wrap:wrap; line-height:1.55; }
+.catalogueStart .crumb a { color:var(--violet); }
+.catalogueStart .lcvParts small { max-width:85ch; }
+.nativeSearch { max-width:680px; border:1px solid #d1d7e3; padding:6px; border-radius:13px; }
+.nativeSearch input { flex:1; min-width:0; border:0; }
+.searchContext { justify-content:space-between; gap:10px 18px; flex-wrap:wrap; margin:-6px 0 22px; }
+.searchContext p { margin:0; color:var(--sub); max-width:76ch; line-height:1.6; }
+.modelShortcuts { flex-wrap:wrap; gap:10px 15px; margin:22px 0; }
+.modelShortcuts a { background:#eef1ff; font-size:.95rem; border-radius:10px; padding:10px 14px; font-weight:650; }
+.shopResults .filters .link { color:var(--violet); }
+.shopResults .cardActions .link,.partTile .cardActions .link { min-height:40px; font-weight:750; }
+.buyerHelp {
+  display:grid; grid-template-columns:minmax(200px,1fr) minmax(0,2fr); gap:36px clamp(24px,5vw,70px);
+  margin-top:clamp(38px,5vw,80px); padding-top:clamp(26px,3vw,44px);
+  border-top:1px solid #dfe5f0; overflow-wrap:anywhere; color:var(--ink);
+}
+.catalogueStart + .buyerHelp { margin-top:8px; }
+.buyerHelp h2,.topicLayout h2,.quotePage h2,.partsDesk h2 {
+  font:780 clamp(1.3rem,2vw,1.75rem)/1.3 var(--head); letter-spacing:-.035em; margin:0 0 14px;
+}
+.buyerHelp h2 { max-width:20ch; }
+.answerList { min-width:0; }
+.answerList details { border-bottom:1px solid var(--line); }
+.answerList summary {
+  display:flex; justify-content:space-between; gap:16px; cursor:pointer; list-style:none; align-items:center;
+  font:700 1.05rem/1.52 var(--read); padding:19px 1px; text-align:left; color:var(--ink);
+}
+.answerList summary::-webkit-details-marker { display:none; }
+.answerList summary::after { content:"+"; color:var(--violet); font-size:1.4rem; line-height:1; font-weight:550; }
+.answerList details[open] summary::after { content:"−"; }
+.answerList summary:hover,.answerList details[open] summary { color:var(--violet); }
+.answerList summary:focus-visible,.topicLayout a:focus-visible,.deskAction:focus-visible { outline:3px solid #9388ef; outline-offset:4px; }
+.answerList details p { margin:0 0 20px; padding:0 32px 0 1px; color:#485a72; line-height:1.68; max-width:78ch; }
+.buyerHelp .answerList details:first-child summary { padding-top:3px; }
+.partsDesk { grid-column:1/-1; justify-content:space-between; padding:clamp(20px,3vw,35px); background:#f0f3ff; border-radius:19px; }
+.partsDesk h3,.partsDesk h2 { font:760 clamp(1.18rem,1.8vw,1.45rem)/1.35 var(--head); margin:0; letter-spacing:-.025em; }
+.partsDesk p,.helpHero p,.quotePage section>p { margin:6px 0 0; line-height:1.55; color:#485a72; font-size:1.04rem; }
+.helpCentre,.quotePage { max-width:1160px; margin:0 auto; }
+.helpHero { justify-content:space-between; padding:clamp(24px,4vw,54px); background:linear-gradient(117deg,#e9ecff,#f3f7ff); border-radius:22px; }
+.helpHero h1,.quotePage h1 { margin:10px 0 12px; letter-spacing:-.042em; font:800 clamp(1.9rem,3.5vw,3rem)/1.18 var(--head); }
+.smallHeading { font:750 .79rem/1.4 var(--head); color:#4841ac; letter-spacing:.09em; text-transform:uppercase; }
+.topicLayout,.quotePage { display:grid; grid-template-columns:minmax(210px,.85fr) minmax(0,2fr); gap:clamp(30px,6vw,90px); margin-block:clamp(26px,4vw,60px); }
+.topicLayout aside { align-self:start; position:sticky; top:25px; padding:0; background:transparent; border:0; width:auto; }
+.topicLayout nav { display:grid; gap:7px; margin:0 0 20px; }
+.topicLayout nav a { padding:14px 18px; border-radius:11px; color:var(--ink); background:#f4f6fa; font-weight:650; }
+.topicLayout nav a:hover { background:#e8ecff; color:var(--violet); }
+.topicLayout section { scroll-margin-top:25px; }
+.topicLayout section+section { margin-top:42px; }
+.quotePage { grid-template-columns:minmax(0,1fr) minmax(0,1.2fr); align-items:start; }
+.quotePage ol { margin-block:24px; padding-left:21px; line-height:1.6; }
+.quotePage li { margin-bottom:10px; padding-left:6px; }
+.quotePage li::marker { color:var(--violet); font-weight:750; }
+.quoteVehicle { margin-top:22px; padding:18px 20px; background:#f0f4ff; border-radius:12px; overflow-wrap:anywhere; }
+.quoteVehicle p { margin:5px 0; }
+.quoteForm { border:1px solid #dbe1ed; border-radius:20px; padding:clamp(20px,3vw,36px); box-shadow:0 12px 32px #1c316609; }
+.quoteForm .drop { border-color:#939de0; color:var(--violet); }
+.quoteForm textarea { width:100%; min-height:140px; }
+.quoteForm .stack { min-width:0; }
+@media(max-width:1080px) {
+  .catalogueMast .wrap { flex-wrap:wrap; padding-block:15px; gap:16px; }
+  .catalogueMast nav { order:3; width:100%; justify-content:center; }
+}
+@media(max-width:760px) {
+  .buyerHelp,.topicLayout,.quotePage { grid-template-columns:minmax(0,1fr); gap:24px; }
+  .buyerHelp h2 { max-width:none; margin-bottom:8px; }
+  .partsDesk,.helpHero { flex-direction:column; align-items:start; }
+  .topicLayout aside { position:static; }
+  .topicLayout nav { grid-template-columns:1fr 1fr; }
+  .topicLayout nav a { padding:10px 12px; font-size:.92rem; }
+  .answerList summary { padding-block:16px; }
+  .mastTools { gap:14px; }
+  .mastTools a:nth-child(2) { display:none; }
+  .catalogueMark { font-size:1.3rem; }
+  .catalogueMark svg { width:27px; }
+  .catalogueMast nav { justify-content:space-between; font-size:.9rem; gap:8px; }
+  .mastTools .deskAction { font-size:.93rem; padding:10px 14px; }
+  .searchContext { margin:0 0 18px; font-size:.95rem; }
+  .sbVendorNav .wrap { gap:10px; }
+  .modelHead .catalogueOffer { gap:8px; }
+  .quoteForm input { max-width:100%; }
+}
+@media(max-width:550px){
+  .mastTools a:first-child { display:none; }
+  .sbVendorNav span { display:none; }
+  .catalogueMast .wrap { gap:10px; }
+  .catalogueMark { font-size:1.18rem; }
+  .catalogueMark svg { margin-right:5px; }
+  .sbVendorNav .wrap { font-size:.78rem; justify-content:space-between; }
+  .deskAction { font-size:.94rem; }
+  .partsDesk .deskAction { width:100%; }
+  .catalogueStart .lcvLead input { width:0; min-width:0; }
+}
