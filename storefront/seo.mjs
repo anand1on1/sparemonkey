@@ -1,3 +1,4 @@
+import {orderLink} from "./src/order-link.js";
 import {escape} from "./storefront-shell.mjs";
 import {quotePath,browseGuide} from "./src/buyer.js";
 export {escape};
@@ -140,6 +141,7 @@ export function partPage(p, info) {
       (p.catalogueDetail ? "<p>" + escape(p.catalogueDetail) + "</p>" : "") +
       '<p><strong>' + escape(price + edition) + "</strong></p>" +
       '<a class="deskAction" href="'+escape(quotePath({pn:p.pn}))+'">Get a quote</a>'+
+      '<a class="waOrder" target="_blank" rel="noopener noreferrer nofollow" href="'+escape(orderLink(p))+'">Order on WhatsApp</a>'+
       '<h2>Before ordering</h2><p>' + escape(guide) +
       ' Confirm the part number, vehicle variant and current price with the parts desk.</p></div></main>'),
   };

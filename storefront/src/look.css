@@ -460,3 +460,23 @@ a.tataLink:hover { background:#e6ebfe; }
   .partsDesk .deskAction { width:100%; }
   .catalogueStart .lcvLead input { width:0; min-width:0; }
 }
+
+/* A draft in the buyer's own WhatsApp account, separate from shop checkout. */
+a.waOrder {
+  display:flex; align-items:center; justify-content:center; text-align:center; gap:8px;
+  min-height:48px; width:100%; padding:10px 12px; margin:12px 0 0;
+  color:#fff; background:#087854; border:1px solid #087854; border-radius:11px;
+  font:700 1.02rem/1.35 var(--read); text-decoration:none;
+}
+a.waCompact { color:#086344; background:#edfaf4; border-color:#bee7d5; min-height:42px; margin-top:8px; font-size:.92rem; padding:8px 4px; gap:6px; }
+a.waOrder:hover { background:#065d41; color:white; border-color:#065d41; }
+a.waOrder:focus-visible { outline:3px solid #69bd9e; outline-offset:3px; }
+.waOrder svg { flex:none; }
+.waHint { display:block; font-size:.86rem; line-height:1.5; margin:8px 0; color:#536578; }
+.exchangeCard .lotOpen { width:100%; flex:1; text-align:left; display:flex; flex-direction:column; background:white; padding:0; color:inherit; }
+.exchangeCard .waCompact { width:calc(100% - 24px); margin:0 12px 12px; }
+.singleLot { max-width:560px; margin:24px auto; }
+@media(max-width:600px) {
+  a.waCompact { font-size:.82rem; line-height:1.25; min-height:46px; }
+  .partTile .waOrder svg { display:none; }
+}

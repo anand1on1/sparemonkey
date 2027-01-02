@@ -1,3 +1,4 @@
+import {Whatsapp} from "./Whatsapp.jsx";
 import React, { useState as state, useEffect as effect } from "react";
 import {
   Store,
@@ -75,7 +76,8 @@ function Label({ title, children, ...a }) {
 function Listing({ item: p }) {
   const { open } = useShop();
   return (
-    <button className="exchangeCard" onClick={() => open("lot", { p })}>
+    <article className="exchangeCard">
+    <button className="lotOpen" onClick={() => open("lot", { p })}>
       <div className="exchangeShot">
         <img loading="lazy" src={photo(p.image)} alt={p.title} />
         <span>{p.kind}</span>
@@ -95,6 +97,8 @@ function Listing({ item: p }) {
         </span>
       </div>
     </button>
+    <Whatsapp p={p} listing small/>
+    </article>
   );
 }
 export function Lot({ p }) {
@@ -151,6 +155,7 @@ export function Lot({ p }) {
           onChange={(e) => set(e.target.value)}
         />
         <button className="btn primary">Request a quote</button>
+        <Whatsapp p={p} listing qty={qty}/>
         <small>
           SpareBucket will check availability and freight with the seller. Your
           contact details stay with the parts desk.
@@ -215,6 +220,7 @@ export function MarketStrip() {
 }
 export function Market() {
   const opts = new URLSearchParams(location.search);
+  const selected=opts.get("id")||"";
   const [kind, choose] = state(
       kinds.includes(opts.get("kind")) ? opts.get("kind") : "",
     ),
@@ -227,7 +233,7 @@ export function Market() {
     set(null);
     const id = setTimeout(
       () =>
-        request("browse", null, { kind, state: area, q, page })
+        request("browse", null, selected?{id:selected}:{ kind, state: area, q, page })
           .then((r) => {
             if (on) set(r);
           })
@@ -240,7 +246,12 @@ export function Market() {
       on = false;
       clearTimeout(id);
     };
-  }, [q, area, page, kind]);
+  }, [q, area, page, kind,selected]);
+  if(selected)return <section className="sbMarket block">
+    <a className="link" href="/market">← All seller listings</a>
+    {!data?<p>Opening listing…</p>:data.error?<p role="alert">Unable to open listing. Please reload.</p>:data.items[0]?.id===selected?
+      <div className="singleLot"><Lot p={data.items[0]}/></div>:<h2>This listing is no longer available.</h2>}
+  </section>;
   return (
     <div className="sbMarket block">
       <div className="crumb">

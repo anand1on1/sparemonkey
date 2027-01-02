@@ -415,6 +415,7 @@ export async function live(request, env, sanitize) {
     headers.set("Cache-Control", "no-cache");
     const noIndex =
       (isLCV && (u.searchParams.has("q") || u.searchParams.has("vc"))) ||
+      (path.startsWith("/market") && u.searchParams.has("id")) ||
       path.startsWith("/sell") || u.searchParams.has("panel") ||
       (isQuote && u.searchParams.size>0) ||
       u.searchParams.has("view") ||

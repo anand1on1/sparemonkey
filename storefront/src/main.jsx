@@ -1,3 +1,4 @@
+import {Whatsapp} from "./Whatsapp.jsx";
 import { office, saleReady, searchTitle, homeTitle, homeDesc, searchLead, quoteContext,
   quotePath, questions, browseGuide, chassisPrefix } from "./buyer.js";
 import React, {
@@ -882,6 +883,7 @@ function Card({ p }) {
             {saleReady(p) ? "Buy now" : "Get a quote"}
           </button>
         </div>
+        <Whatsapp p={p} region={db.region} small/>
       </div>
     </article>
   );
@@ -1906,6 +1908,8 @@ function Detail({ initial }) {
               {buttonLabel}
             </button>
           </div>
+          <Whatsapp p={p} qty={qty} region={db.region}/>
+          <small className="waHint">Review the message in WhatsApp and tap Send. Stock is confirmed by the parts desk.</small>
           {p.moq > 0 && (
             <p className="muted">
               Source list MOQ {p.moq} · Confirm pack size with the parts desk.
