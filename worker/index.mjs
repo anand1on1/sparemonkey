@@ -1,3 +1,6 @@
+import {deskUI} from "./desk-ui.mjs";
+import {desk,initPacks} from "./desk.mjs";
+import {initAlerts,schedule,deliver} from "./notifications.mjs";
 import { truckUpload } from "./truck-upload.mjs";
 import { tataUpload } from "./tata-upload.mjs";
 import { Exchange } from "./exchange.mjs";
@@ -36,6 +39,8 @@ export default {
       );
     if (path.startsWith("/shop") || path.startsWith("/sb-store/")) {
       if (role !== "admin") return answer("Permission denied", 403);
+      if (request.method === "GET" && path === "/shop/references")
+        return answer(deskUI, 200, "text/html");
       if (request.method === "GET" && path === "/shop/trucks")
         return answer(truckUpload, 200, "text/html");
       if (request.method === "GET" && path === "/shop/tata")
@@ -256,6 +261,11 @@ export class ShopStorage extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.db = new ShopDB(ctx.storage);
+    initAlerts(this.db);
+    initPacks(this.db);
+  }
+  async alarm() {
+    await deliver(this.db,this.env.SB_ALERTS);
   }
   async fetch(request) {
     const url = new URL(request.url);
@@ -316,6 +326,8 @@ export class ShopStorage extends DurableObject {
           return Response.json({}, { status: 403 });
         if (user && !/^[0-9a-f]{64}$/.test(user))
           return Response.json({}, { status: 403 });
+        if (admin && typeof payload?.op==="string" && payload.op.startsWith("desk"))
+          return Response.json(await desk(this,request.method,payload));
         this.shop ??= new Commerce(this.db);
         const result = this.shop.execute({
           admin,
@@ -325,6 +337,12 @@ export class ShopStorage extends DurableObject {
           client: request.headers.get("x-client"),
           region: admin ? undefined : region,
         });
+        // The outbox is committed with the ticket. Scheduling failures must never
+        // tell a customer to repeat an already successful order.
+        if ((!admin && request.method==="POST" && payload.op==="create") ||
+            (admin && request.method==="GET" && payload.op==="state")) {
+          try { await schedule(this.db); } catch { console.warn("Queued alert needs scheduling"); }
+        }
         return Response.json(result);
       } catch (e) {
         return Response.json(

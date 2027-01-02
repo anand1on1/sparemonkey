@@ -1,3 +1,4 @@
+import {initAlerts,enqueue} from "./notifications.mjs";
 import {loadTrucks, stageTrucks, publishTrucks} from "./trucks.mjs";
 import {
   refKey,
@@ -158,6 +159,7 @@ const cleanName = (name) => name.replace(/\s*\(SUPPLIER\b[^)]*\)/gi, "");
 export class Commerce {
   constructor(store) {
     this.store = store;
+    initAlerts(store);
     this.exchange = new Exchange(store);
     this.sql = store.sql;
     this.sql.exec(
@@ -841,6 +843,7 @@ export class Commerce {
       at,
       enc(ticket),
     );
+    enqueue(this.store,ticket.id,ticket.at);
   }
   update(a) {
     const record = this.store.one(

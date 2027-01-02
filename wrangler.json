@@ -39,5 +39,13 @@
       ],
       "fallthrough": true
     }
+  ],
+  "send_email": [
+    {
+      "name": "SB_ALERTS",
+      "allowed_sender_addresses": [
+        "orders@alerts.sparebucket.in"
+      ]
+    }
   ]
 }

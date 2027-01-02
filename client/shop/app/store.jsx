@@ -1483,6 +1483,10 @@ function Admin() {
         </aside>
         <div className="desk">
           <h2>{tabs[tab]?.[0]}</h2>
+          {[0,2,3,5,6].includes(tab) && <div className="line wrapline" style={{marginBottom:20}}>
+            <a href="/shop/references" className="btn outline">Private cross-reference library</a>
+            <a href="/shop/references#alerts" className="btn outline">Email alerts</a>
+          </div>}
           {tab === 0 && (
             <div className="stack">
               <div className="metrics">

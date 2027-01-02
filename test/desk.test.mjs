@@ -1,0 +1,24 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {DatabaseSync} from "node:sqlite";
+import {gzipSync} from "node:zlib";
+import {initPacks,savePack,readPack,desk} from "../worker/desk.mjs";
+import {deskUI} from "../worker/desk-ui.mjs";
+import {initAlerts} from "../worker/notifications.mjs";
+test("private comparisons round-trip, deduplicate and never modify shop records",async()=>{
+ const sql=new DatabaseSync(":memory:");
+ const db={sql:{exec:(q,...a)=>sql.prepare(q).all(...a)},one:(q,...a)=>sql.prepare(q).get(...a),storage:{transactionSync:f=>f()}};
+ initAlerts(db);initPacks(db);
+ const data=gzipSync(JSON.stringify({version:1,docs:["Test"],pairs:[["Example","0012","Sample","0013",[[0,1]],"",false]]})).toString("base64");
+ const args={name:"Example",n:1,data};
+ const first=await savePack(db,args);
+ const again=await savePack(db,args);
+ assert.equal(again.id,first.id);assert.equal(again.list.length,1);
+ assert.equal(readPack(db,first.id).data,data);
+ assert.throws(()=>readPack(db,"invalid"));
+ await assert.rejects(savePack(db,{name:"Demo",n:-1,data}));
+ await assert.rejects(desk({db,env:{}},"GET",{op:"deskStore",data:args}));
+ assert.equal((await desk({db,env:{}},"GET",{op:"deskStatus"})).alerts.pending,0);
+ assert.doesNotMatch(deskUI,/innerHTML/);
+ new Function(deskUI.split("<script>")[1].split("</script>")[0]);
+});
