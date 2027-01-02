@@ -73,9 +73,13 @@ export function searchPage(filters, result) {
     '</h1><form class="nativeSearch" action="/" role="search"><input type="hidden" name="view" value="search">'+
     '<input name="q" type="search" aria-label="Search all spare parts" maxlength="90" placeholder="Part number or name" value="'+escape(q)+'">'+
     '<button class="deskAction">Search</button></form><p>'+escape(searchLead)+'</p>'+
-    (result.list.length ? '<div class="catalogueGrid">'+result.list.map(p=>a(url(p),names(p.b)+" · "+p.pn+" · "+productTitle(p))).join("")+'</div>'+
+    (result.comparisons?.length ? '<section class="numberPairs"><h2>Part number comparisons</h2>'+
+    '<p>Confirm fit against the original part and chassis before ordering.</p><ul>'+
+    result.comparisons.map(r=>'<li>'+a("/?"+new URLSearchParams({view:"search",q:r.pn,scope:"brand"}),
+      names(r.from)+" "+r.number+" ↔ "+names(r.b)+" "+r.pn+(r.check?" · Extra check needed":""))+'</li>').join("")+'</ul></section>' : "")+
+    (result.list.length ? '<div class="catalogueGrid">' +result.list.map(p=>a(url(p),names(p.b)+" · "+p.pn+" · "+productTitle(p))).join("")+'</div>'+
     '<nav class="paging" aria-label="Search results">'+(+page?a(pages(-1),"Previous"):"")+
-    (result.more?a(pages(1),"Next"):"")+'</nav>' : '<h2>No matching parts</h2><p>Check the number or '+a("/get-quote","get a quote from the parts desk")+'.</p>')+'</main>';
+    (result.more?a(pages(1),"Next"):"")+'</nav>' : '<h2>'+(result.comparisons?.length?'No direct listing':'No matching parts')+'</h2><p>Check the number or '+a("/get-quote","get a quote from the parts desk")+'.</p>')+'</main>';
 }
 
 export function basicPage(heading,desc,link="/get-quote",action="Get a quote") {

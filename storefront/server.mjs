@@ -110,7 +110,7 @@ function part(row) {
   if (Array.isArray(row.links))
     clean.links = row.links
       .filter((r) => typeof r?.pn === "string" && typeof r?.b === "string")
-      .map(({ pn, b }) => ({ pn, b }));
+      .map(({ pn, b, check }) => ({ pn, b, ...(check === true ? {check:true} : {}) }));
   return clean;
 }
 export function sanitize(op, body) {
@@ -155,6 +155,11 @@ export function sanitize(op, body) {
   }
   return {
     list: body.list.map(part).filter(Boolean),
+    ...(!op && Array.isArray(body.comparisons) ? {
+      comparisons: body.comparisons.filter(r =>
+        ["from","number","b","pn"].every(k=>typeof r?.[k]==="string" && r[k].length>0 && r[k].length<=90))
+        .map(({from,number,b,pn,check})=>({from,number,b,pn,check:check===true}))
+    } : {}),
     more: body.more === true,
   };
 }

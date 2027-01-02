@@ -1,14 +1,16 @@
-// Comparison packs are private, compressed and independent of the product index.
-// Only an explicit promotion of a candidate uses the normal review pipeline.
+// The protected desk owns source files. Only published number pairs leave it.
+import {buildIndex,initIndex,publicationState,publish} from "./comparisons.mjs";
+import {Commerce} from "./commerce.mjs";
 import {alertStatus,configure,schedule} from "./notifications.mjs";
 function requireValid(ok){
   if(!ok)throw Object.assign(Error("Check the selected comparison pack."),{status:400});
 }
 export function initPacks(db){
+  initIndex(db);
   db.sql.exec("CREATE TABLE IF NOT EXISTS sb_packs(id TEXT PRIMARY KEY,name TEXT,n INTEGER,created INTEGER)");
   db.sql.exec("CREATE TABLE IF NOT EXISTS sb_pack_parts(id TEXT,n INTEGER,data TEXT,PRIMARY KEY(id,n))");
 }
-const manifest=db=>[...db.sql.exec("SELECT * FROM sb_packs ORDER BY created DESC LIMIT 100")];
+const manifest=db=>[...db.sql.exec("SELECT * FROM sb_packs ORDER BY created DESC,id")];
 export async function savePack(db,{name,n,data}){
   requireValid(typeof name==="string"&&name.length<=100&&Number.isInteger(n)&&n>0&&n<=350000);
   requireValid(typeof data==="string"&&data.length<=8500000&&/^H4sI[A-Za-z0-9+/]+=*$/.test(data));
@@ -28,10 +30,23 @@ export function readPack(db,id){
 }
 export async function desk(obj,method,p){
   const db=obj.db,mail=obj.env.SB_ALERTS;
+  const shop=()=>obj.shop??=new Commerce(db);
   if(method==="GET"){
+    if(p.op==="deskSummary")return publicationState(shop(),manifest(db)).info;
     if(p.op==="deskStatus")return {list:manifest(db),alerts:alertStatus(db,mail)};
     if(p.op==="deskPack")return readPack(db,p.id);
   }else if(method==="POST"){
+    if(p.op==="deskIndex"){
+      const row=manifest(db).find(x=>x.id===p.data?.id);
+      requireValid(row);
+      if(obj.building)throw Object.assign(Error("Another comparison file is being indexed."),{status:409});
+      obj.building=true;
+      try{return await buildIndex(db,row.id,readPack(db,row.id).data,row.n)}
+      finally{obj.building=false}
+    }
+    if(p.op==="deskApprove"||p.op==="deskUndo"){
+      return publish(shop(),manifest(db),p.data,p.op==="deskUndo");
+    }
     if(p.op==="deskStore")return savePack(db,p.data);
     if(p.op==="deskMail"){
       if(obj.configuring)throw Object.assign(Error("A test is already running."),{status:409});

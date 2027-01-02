@@ -480,3 +480,29 @@ a.waOrder:focus-visible { outline:3px solid #69bd9e; outline-offset:3px; }
   a.waCompact { font-size:.82rem; line-height:1.25; min-height:46px; }
   .partTile .waOrder svg { display:none; }
 }
+
+.numberPairs {
+  margin: 18px 0 26px;
+  padding: clamp(16px, 2vw, 26px);
+  background: #f5f8ff;
+  border: 1px solid #dbe4f5;
+  border-radius: 16px;
+  color: #172c49;
+  text-align: left;
+}
+.numberPairs h3 { margin: 0; font: 750 19px/1.35 Manrope, sans-serif }
+.numberPairs h3 span { font-size: 14px; background: #e2eafe; border-radius: 8px; padding: 2px 8px; margin-left: 5px }
+.numberPairs p { font-size: 15px; color: #475c77; line-height: 1.55; margin: 6px 0 14px }
+.numberPairs ul { padding: 0; margin: 0; list-style: none }
+.numberPairs li + li { border-top: 1px solid #dbe4f5 }
+.numberPairs li a {
+  display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center;
+  padding: 13px 26px 13px 0; position: relative;
+  font-size: 15px; line-height: 1.5; color: #344966; overflow-wrap: anywhere;
+}
+.numberPairs li a strong { color: #244bb5; font-weight: 600 }
+.numberPairs li a:hover strong { text-decoration: underline }
+.numberPairs li a svg { position: absolute; right: 0; color: #244bb5 }
+.numberPairs li em { color: #704503; background: #fff0c9; font-size: 13px; font-style: normal; font-weight: 650; padding: 3px 8px; border-radius: 6px }
+.numberPairs button { margin-top: 10px }
+@media(max-width:540px) { .numberPairs li a > span { width: 100% } }

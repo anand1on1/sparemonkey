@@ -1418,6 +1418,29 @@ function Home({ featured }) {
   );
 }
 
+function PartComparisons({ rows }) {
+  const [limit,show] = useS(6);
+  if (!rows?.length) return null;
+  return (
+    <section className="numberPairs" aria-label="Part number comparisons">
+      <h3>Part number comparisons <span>{fmt(rows.length)}</span></h3>
+      <p>Use these numbers as a guide. Confirm fit against the original part and chassis before ordering.</p>
+      <ul>{rows.slice(0,limit).map((r,i) => (
+        <li key={i}>
+          <a href={"/?"+new URLSearchParams({view:"search",q:r.pn,scope:"brand"})}>
+            {r.from && <span>{names(r.from)} <b>{r.number}</b> <span aria-hidden="true">↔</span> </span>}
+            <strong>{names(r.b)} <b>{r.pn}</b></strong>
+            {r.check && <em>Extra check needed</em>}
+            <ChevronRight size={17} aria-hidden="true" />
+          </a>
+        </li>
+      ))}</ul>
+      {rows.length>limit && <button className="link" onClick={()=>show(limit+12)}>
+        Show more comparisons ({fmt(rows.length-limit)} remaining)
+      </button>}
+    </section>
+  );
+}
 function Records({ saved = false }) {
   const { params, filter, veh, open, db, v, setVeh, brandMap, market, info } =
     useShop();
@@ -1587,7 +1610,7 @@ function Records({ saved = false }) {
             <small role="status">
               {!res.more && !page
                 ? fmt(res.list.length) +
-                  (res.list.length === 1 ? " part" : " parts")
+                  (res.comparisons?.length && !res.list.length ? " listed parts" : res.list.length === 1 ? " part" : " parts")
                 : count &&
                     !params.q &&
                     !vehicle &&
@@ -1614,6 +1637,7 @@ function Records({ saved = false }) {
           </button>
         </div>
       </div>
+      {!saved && !err && <PartComparisons key={params.q} rows={res?.comparisons} />}
       {res?.sample && (
         <p className="sample">
           {saved
@@ -1684,13 +1708,15 @@ function Records({ saved = false }) {
                 : "No saved parts yet"
               : res.sample
                 ? "No matches in this preview"
-                : "No matching parts"
+                : res.comparisons?.length ? "Get a quote for this number" : "No matching parts"
           }
           sub={
             saved
               ? db.saved.length
                 ? "Try again when the full catalogue is available."
                 : "Use the heart on a part to keep it here."
+              : res.comparisons?.length
+                ? "There’s no direct listing. Send the number to the parts desk to check availability."
               : chips.length
                 ? "Try the full catalogue or send the part number to the parts desk."
                 : "Check the part number or send your requirement to the parts desk."
@@ -1959,20 +1985,7 @@ function Detail({ initial }) {
                 chassis details in your enquiry.
               </p>
             )}
-        {p.links?.length > 0 && (
-          <>
-            <h3>Reviewed references</h3>
-            {p.links.map((l) => (
-              <button
-                className="link"
-                key={l.pn}
-                onClick={() => filter({ q: l.pn })}
-              >
-                {l.b} · {l.pn}
-              </button>
-            ))}
-          </>
-        )}
+        <PartComparisons key={p.id} rows={p.links} />
       </section>
       {similar.length > 0 && (
         <section className="block">
@@ -3275,14 +3288,13 @@ function Store() {
           </div>
         )}
       {modal?.key === "cross" && (
-        <Panel title="WABCO cross-references" close={close}>
+        <Panel title="Compare part numbers" close={close}>
           <div className="stack">
             <p>
-              Enter a WABCO number to find the related Tata records. Confirm
-              compatibility before ordering.
+              Enter an original or aftermarket part number to see related numbers across brands. Confirm fit before ordering.
             </p>
             <SearchBar />
-            <button className="link" onClick={() => filter({ q: "100250150" })}>
+            <button className="link" onClick={() => filter({ q: "100250150", scope:"brand" })}>
               Try 100250150
             </button>
           </div>

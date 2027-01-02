@@ -1,3 +1,4 @@
+import {comparisons} from "./comparisons.mjs";
 import {initAlerts,enqueue} from "./notifications.mjs";
 import {loadTrucks, stageTrucks, publishTrucks} from "./trucks.mjs";
 import {
@@ -419,14 +420,7 @@ export class Commerce {
       if (manual) p.manual = manual;
       const truckFit = this.trucks?.details(id);
       if (truckFit) p.truckFit = truckFit;
-      p.links = [];
-      for (const l of this.getReview().links) {
-        if (this.db.decisions[refKey(l)] !== "Approved") continue;
-        if (p.b === (l[5] || "T") && l[1] === p.pn)
-          p.links.push({ b: l[0], pn: l[2] });
-        if (names(p.b) === l[0] && p.pn === l[2])
-          p.links.push({ b: names(l[5] || "T"), pn: l[1] });
-      }
+      p.links = comparisons(this,p.pn,p.b).map(({b,pn,check})=>({b,pn,check}));
     }
     if (privateFields) return p;
     p.name = cleanName(p.name);
@@ -555,6 +549,17 @@ export class Commerce {
     q = words.join(" ");
     const pinned = p.brand;
     const front = new Set();
+    // A reference is useful even if the other number has no item for sale.
+    // Return it independently of the product list, with both brands intact.
+    let refs=[];
+    if (!+p.page && !vehicle && cat==="" && /[0-9]/.test(q)) {
+      refs=comparisons(this,q,brand);
+      if(!refs.length&&!brand&&words.length>1){
+        const split=words.findIndex(w=>/[0-9]/.test(w));
+        if(split>0)refs=comparisons(this,words.slice(split).join(""),words.slice(0,split).join(" "));
+      }
+    }
+    const extraRefs=refs.length?{comparisons:refs}:{};
     const match = (p, source = "") =>
       p &&
       (this.admin || !p.hidden) &&
@@ -639,6 +644,7 @@ export class Commerce {
           .slice(0, 12)
           .map((id) => this.part(id, this.admin))
           .filter(Boolean),
+        ...extraRefs,
         more: items.length > 12,
       };
     }
@@ -659,6 +665,7 @@ export class Commerce {
     }, q ? null : this.catalogueCache.skippedBlocks);
     return {
       list: ids.list.map((r) => this.part(r.id, this.admin)).filter(Boolean),
+      ...extraRefs,
       more: ids.more,
     };
   }

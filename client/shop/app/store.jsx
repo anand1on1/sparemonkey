@@ -1356,7 +1356,7 @@ function Review() {
       </div>
       <div className="notice">
         {refs
-          ? "Verify the manufacturer reference and application before approving. Approved references appear on the part page. They never change the item ordered."
+          ? "Approval publishes a number comparison. It does not confirm fitment or change the part ordered. Individual rejections take priority over bulk approval."
           : "Flagged rows remain outside the shop. Create a corrected part in Products once the original source is verified."}
       </div>
       <div className="line">
@@ -1406,7 +1406,7 @@ function Review() {
               if (
                 value !== "Approved" ||
                 confirm(
-                  "Confirm that you independently checked this relationship.",
+                  "Approve this pair for number comparison in the shop?",
                 )
               )
                 post("decision", { value, key }, "Review saved");
@@ -1484,7 +1484,8 @@ function Admin() {
         <div className="desk">
           <h2>{tabs[tab]?.[0]}</h2>
           {[0,2,3,5,6].includes(tab) && <div className="line wrapline" style={{marginBottom:20}}>
-            <a href="/shop/references" className="btn outline">Private cross-reference library</a>
+            <a href="/shop/references" className="btn outline">Comparison library</a>
+            <a href="/shop/references#approve" className="btn primary">Approve all comparisons</a>
             <a href="/shop/references#alerts" className="btn outline">Email alerts</a>
           </div>}
           {tab === 0 && (
@@ -1543,7 +1544,7 @@ function Admin() {
                   "1,483 exact price matches",
                   "107 PDF entries held for review",
                 ],
-                ["WABCO references", "400 distinct pairs", "Review required"],
+                ["Reference queue", fmt(review.links.length) + " pairs", fmt(review.links.filter(r=>db.decisions[refKey(r)]==="Approved").length) + " approved"],
                 ["FG HCV & LCV", "397 distinct parts", "Reference prices"],
                 ["Setco LIPE", "184 distinct parts", "1 July 2024"],
                 ["BharatBenz 2528C", "2,651 distinct parts", "Catalogue only"],

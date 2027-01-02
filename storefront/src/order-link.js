@@ -36,7 +36,7 @@ export function orderLink(p,{qty=1,region="",listing=false}={}){
     if(p.off||p.discount)add("Discount",(p.off||p.discount)+"%");
     if(p.onRequest)add("On enquiry","Up to "+p.onRequest+"% off");
     add("Minimum quantity",p.moq);
-    add("References",p.links?.map(r=>names(r.b)+" "+r.pn).join(", "));
+    add("Numbers to check",p.links?.slice(0,8).map(r=>names(r.b)+" "+r.pn+(r.check?" (extra check needed)":"")).join(", "));
   }
   add("Delivery state",region);
   // Keep the link and full identifiers even for very long application lists.

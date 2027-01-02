@@ -11,9 +11,33 @@ article{display:grid;grid-template-columns:1fr 1fr auto;align-items:center;gap:1
 article small{grid-column:1/-1}article button{background:#e9edff;color:#4135ad;font-size:.9rem}
 details{margin-block:20px}summary{cursor:pointer;font-weight:650}p{color:#495973}
 @media(max-width:650px){article{grid-template-columns:1fr 1fr}article button{grid-column:1/-1}}
+#approve{scroll-margin:16px;background:linear-gradient(110deg,#fff 55%,#f0edff)}
+#approve .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:16px 0}
+.stats div{background:white;border:1px solid #e2e6f2;border-radius:12px;padding:14px}
+.stats strong{display:block;font-size:1.34rem;font-variant-numeric:tabular-nums}
+#undo,#cancelBulk{background:white;color:#4841b5;border-color:#dddaf5}
+#publishNotice{color:#454f69}
+#bulkProgress{width:100%;accent-color:#5045c9}
+dialog{padding:26px;border:0;border-radius:18px;color:inherit;width:min(90%,510px);box-shadow:0 25px 90px #15203b42}
+dialog::backdrop{background:#16244378}
+.tag{border-radius:9px;padding:8px 11px;font-size:.86rem;font-weight:650;background:#e6f7f3;color:#086553}
+.tag.warn{background:#fff5d6;color:#74531b}
 </style></head><body>
 <header><a href="/shop">← Shop admin</a><a href="#alerts">Email alerts</a></header>
-<h1>Private reference library</h1><p>Compare manufacturer numbers and check the cited page before moving a pair to the review queue. Only approved references appear in the shop. Prices and stock stay unchanged.</p>
+<h1>Private reference library</h1><p>Check manufacturer numbers against the cited pages, then publish comparisons to search and product pages. Prices and stock stay unchanged.</p>
+<section id="approve" aria-labelledby="publishTitle">
+<h2 id="publishTitle">Shop comparisons</h2>
+<p>Publish both part numbers and brand names so buyers can search in either direction. Source files, page notes and supplier information remain private.</p>
+<div class="stats" id="stats"></div>
+<p id="publishNotice">Approval covers all saved packs and pending reference entries, regardless of search filters. Explicit rejections are preserved. Flagged pairs keep a visible warning. Approval does not certify fit or change prices, stock or orders.</p>
+<div class="row"><button id="approveAll" disabled>Approve all comparisons</button>
+<button id="undo" hidden>Undo last approval</button></div>
+<progress id="bulkProgress" hidden></progress>
+<output id="bulkMessage" role="status">Checking approval status…</output>
+<dialog id="confirmDialog" aria-labelledby="confirmTitle">
+<h2 id="confirmTitle">Approve all comparisons?</h2><p id="confirmCopy"></p>
+<div class="row"><button id="confirmBulk">Approve and publish</button><button id="cancelBulk">Cancel</button></div>
+</dialog></section>
 <section><h2>Comparison documents</h2>
 <div class="row"><select id="sets" aria-label="Saved pack"></select><button id="load" disabled>Open references</button></div>
 <details id="add"><summary>Add a prepared comparison pack</summary>
@@ -57,6 +81,65 @@ function list(rows){
  $("add").open=!rows.length;
 }
 function node(tag,s){const e=document.createElement(tag);e.textContent=s;return e}
+let summaryState,livePacks=new Set(),publishing=false,undoAction=false;
+const bulkMessage=s=>$("bulkMessage").textContent=s;
+function summary(x){
+ summaryState=x;livePacks=new Set(x.liveIds);
+ const n=x.added+x.pending;
+ $("stats").replaceChildren();
+ for(const [label,num] of [["Library pairs approved",x.live],["Queue approvals",x.approved],["Awaiting approval",n],["Rejected in queue",x.rejected]]){
+  const box=node("div","");box.append(node("strong",fmt(num)),node("small",label));$("stats").append(box)
+ }
+ $("approveAll").disabled=!n||publishing;
+ $("undo").hidden=!x.undo;
+ $("undo").disabled=publishing;
+ bulkMessage((n?fmt(x.added)+" saved pairs and "+fmt(x.pending)+" pending queue entries are ready.":"No new comparisons to approve.")+
+   (x.flagged?" "+fmt(x.flagged)+" published pairs carry a source warning.":""));
+ if(pack&&$("search").hidden===false)render();
+}
+async function refreshSummary(){
+ try{summary(await api("deskSummary"))}
+ catch(e){bulkMessage("Reload to check publication status.");$("approveAll").disabled=true;$("undo").disabled=true}
+}
+function confirmAction(undo){
+ if(!summaryState||publishing)return;
+ undoAction=undo;
+ const x=summaryState;
+ $("confirmTitle").textContent=undo?"Undo last approval?":"Approve all comparisons?";
+ $("confirmCopy").textContent=undo?
+ "Return the last "+fmt(x.undoCount)+" entries to their previous publication state. Private documents stay saved.":
+ "Publish "+fmt(x.added)+" saved pairs and "+fmt(x.pending)+" pending queue entries on SpareBucket. This includes flagged pairs with a warning. Buyers must still check fit. Rejected pairs remain excluded.";
+ $("confirmBulk").textContent=undo?"Undo publication":"Approve and publish";
+ $("confirmDialog").showModal()
+}
+$("approveAll").onclick=()=>confirmAction(false);
+$("undo").onclick=()=>confirmAction(true);
+$("cancelBulk").onclick=()=>$("confirmDialog").close();
+$("confirmBulk").onclick=async()=>{
+ if(publishing)return;
+ const x=summaryState,undo=undoAction;
+ publishing=true;$("confirmDialog").close();
+ $("approveAll").disabled=$("undo").disabled=true;
+ const bar=$("bulkProgress");bar.hidden=false;bar.max=x.ids.length+1;bar.value=0;
+ let result;
+ try{
+  if(!undo)for(const [i,id] of x.ids.entries()){
+   bulkMessage("Indexing saved pack "+(i+1)+" of "+x.ids.length+". Keep this tab open.");
+   await api("deskIndex",{id});bar.value=i+1
+  }
+  bulkMessage(undo?"Restoring previous approvals…":"Publishing number comparisons…");
+  result=await api(undo?"deskUndo":"deskApprove",{revision:x.revision,ids:x.ids,pending:x.pending,undo:x.undo});
+  bar.value=bar.max;
+ }catch(e){
+  publishing=false;await refreshSummary();
+  bulkMessage("Check the current counts. "+e.message);
+ }finally{publishing=false;bar.hidden=true}
+ if(result){
+  summary(result);
+  bulkMessage((undo?"Restored previous approval status. ":"Approved "+fmt(x.added)+" library pairs and "+fmt(x.pending)+" queue entries. ")+
+   fmt(result.flagged)+" published pairs carry a source warning.");
+ }
+};
 function evidence(r){
  return r[4].map(([i,p])=>pack.docs[i]+" · PDF p. "+p).join(" / ")+(r[5]?" · "+r[5]:"");
 }
@@ -69,7 +152,7 @@ async function queue(button,r){
      body:JSON.stringify({op:"references",version:v,data:{kind:"refs",file,rows:[[r[2],r[1],r[3],r[4].length,note,r[0]]]}})});
    const result=await response.json();
    if(!response.ok)throw Error(result.error||"Check the review queue.");
-   button.textContent="In review";msg("Saved to the review queue for an independent fit check.");
+   button.textContent="In review";await refreshSummary();msg("Saved to the review queue for an independent fit check.");
  }catch(e){msg(e.message);button.disabled=false}
 }
 const norm=s=>s.toUpperCase().replace(/[^A-Z0-9]/g,"");
@@ -86,7 +169,10 @@ function render(){
   const btn=node("button","Send to review");
   btn.disabled=!!r[6];if(r[6])btn.textContent="Check source first";
   btn.onclick=()=>queue(btn,r);
-  article.append(a,b,btn,node("small",evidence(r)));$("hits").append(article);
+  const published=livePacks.has(r[7]);
+  const tag=node("span",r[6]?"Approved · Check source":"Approved for comparison");
+  tag.className="tag"+(r[6]?" warn":"");
+  article.append(a,b,published?tag:btn,node("small",evidence(r)));$("hits").append(article);
  }
  $("count").textContent=fmt(matches)+(matches===1?" match":" matches");$("more").hidden=matches<=limit;
 }
@@ -126,7 +212,8 @@ $("save").onclick=async()=>{
  const reloaded=await api("deskPack",null,saved.id);
  if(reloaded.data!==bytes)throw Error("Reload to verify this pack.");
  msg("Saved and verified in Cloudflare · "+fmt(pack.pairs.length)+" pairs. No public listings changed.");
- bytes=null;
+ for(const row of pack.pairs)row[7]=saved.id;
+ bytes=null;await refreshSummary();
  }catch(e){msg(e.message);$("save").disabled=false}
 };
 $("load").onclick=async()=>{
@@ -144,7 +231,7 @@ $("load").onclick=async()=>{
    for(const doc of p.docs)merged.docs.push(doc);
    for(const row of p.pairs){
     if(offset)for(const ref of row[4])ref[0]+=offset;
-    merged.pairs.push(row);
+    row[7]=item.id;merged.pairs.push(row);
    }
   }
   msg("Private library · "+display(merged))
@@ -157,5 +244,6 @@ $("test").onclick=async()=>{
  try{settings(await api("deskMail",{to:$("address").value}))}
  catch(e){$("mailinfo").textContent=e.message;$("test").disabled=false}
 };
+refreshSummary();
 api("deskStatus").then(r=>{list(r.list);settings(r.alerts)}).catch(()=>msg("Check your admin session and reload."));
 </script></body></html>`;

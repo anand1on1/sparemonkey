@@ -118,8 +118,9 @@ export function partPage(p, info) {
     (category ? field("Category", a(category, cats[p.cat])) : "") +
     (vehicles.length ? field("Listed for", vehicles.map(v => a(v.path, v.name)).join(", ")) : "") +
     (p.moq > 0 ? field("Minimum quantity", escape(p.moq)) : "") +
-    (p.links?.length ? field("Reviewed references", p.links.map(r =>
-      escape(names(r.b) + " " + r.pn)).join(", ")) : "");
+    (p.links?.length ? field("Part number comparisons", p.links.map(r =>
+      a("/?"+new URLSearchParams({view:"search",q:r.pn,scope:"brand"}),names(r.b)+" "+r.pn)+
+      (r.check?" · Extra check needed":"")).join(", ")+". Confirm fit against the original part and chassis before ordering.") : "");
   const i = pic(p);
   const image = Number.isInteger(i) && i >= 0 && i <= 12
     ? '<figure><img width="300" height="240" src="/sb-store/part-' + i +
