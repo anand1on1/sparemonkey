@@ -1,4 +1,4 @@
-// Delivery is independent of the response to the shopper. Only a saved ticket ID
+// Delivery is independent of the response to the shopper. Only a saved ticket ID and event index
 // goes into this outbox, inside the same transaction that records the ticket.
 const from="orders@alerts.sparebucket.in";
 const toAdmin="https://sparebucket.in/admin";
@@ -7,8 +7,10 @@ export function initAlerts(db){
   db.sql.exec("CREATE TABLE IF NOT EXISTS sb_outbox(ticket TEXT PRIMARY KEY,due INTEGER,attempts INTEGER DEFAULT 0)");
   db.sql.exec("CREATE INDEX IF NOT EXISTS sb_due ON sb_outbox(due)");
 }
-export function enqueue(db,id,at){
-  db.sql.exec("INSERT OR IGNORE INTO sb_outbox(ticket,due) VALUES(?,?)",id,at);
+export function enqueue(db,id,at,eventIndex=0){
+  // A later acceptance is distinct even if the first email is still queued.
+  const key=eventIndex ? id+":"+eventIndex : id;
+  db.sql.exec("INSERT OR IGNORE INTO sb_outbox(ticket,due) VALUES(?,?)",key,at);
 }
 export function setting(db){
   return db.one("SELECT recipient,activated FROM sb_mail_settings WHERE id=1");
@@ -27,12 +29,14 @@ export async function configure(db,mail,address){
   db.sql.exec("INSERT INTO sb_mail_settings VALUES(1,?,?)",to,Date.now());
   return alertStatus(db,mail);
 }
-export function notification(t,recipient){
-  const type=t.history[0][0]==="Order placed"?"Purchase request":"Customer enquiry";
+export function notification(t,recipient,index=0){
+  const [event,at]=t.history[index];
+  const type=event==="Order placed"?"Purchase request":
+    event==="Checking stock"?"Fresh quote request":"Customer enquiry";
   // No customer address, phone number, private rates or free-form customer input in mail.
   const units=t.lines.reduce((a,l)=>a+l.qty,0);
   const body=[type+" received on SpareBucket",t.id,
-    new Date(t.at).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST",
+    new Date(at||t.at).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST",
     t.market?"Seller marketplace":"Parts catalogue",
     t.lines.length+" line(s) · "+units+" unit(s)",
     t.region||"All India",
@@ -50,10 +54,11 @@ export async function deliver(db,mail){
   if(!destination||!mail)return;
   const batch=Array.from(db.sql.exec("SELECT ticket,attempts FROM sb_outbox WHERE due<=? ORDER BY due LIMIT 5",Date.now()));
   for(const r of batch){
-    const row=db.one("SELECT data FROM tickets WHERE id=?",r.ticket);
+    const [id,index="0"]=r.ticket.split(":");
+    const row=db.one("SELECT data FROM tickets WHERE id=?",id);
     if(!row){db.sql.exec("UPDATE sb_outbox SET due=? WHERE ticket=?",Date.now()+21600000,r.ticket);continue;}
     try{
-      await mail.send(notification(JSON.parse(row.data),destination.recipient));
+      await mail.send(notification(JSON.parse(row.data),destination.recipient,Number(index)));
     }catch{
       const delay=Math.min(21600000,60000*2**Math.min(r.attempts,9));
       db.sql.exec("UPDATE sb_outbox SET attempts=attempts+1,due=? WHERE ticket=?",Date.now()+delay,r.ticket);

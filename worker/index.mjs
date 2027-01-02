@@ -339,7 +339,7 @@ export class ShopStorage extends DurableObject {
         });
         // The outbox is committed with the ticket. Scheduling failures must never
         // tell a customer to repeat an already successful order.
-        if ((!admin && request.method==="POST" && payload.op==="create") ||
+        if ((!admin && request.method==="POST" && ["create","update"].includes(payload.op)) ||
             (admin && request.method==="GET" && payload.op==="state")) {
           try { await schedule(this.db); } catch { console.warn("Queued alert needs scheduling"); }
         }

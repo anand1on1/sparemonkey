@@ -81,7 +81,7 @@ function render(){
   btn.onclick=()=>queue(btn,r);
   article.append(a,b,btn,node("small",evidence(r)));$("hits").append(article);
  }
- $("count").textContent=fmt(matches)+" matches";$("more").hidden=matches<=limit;
+ $("count").textContent=fmt(matches)+(matches===1?" match":" matches");$("more").hidden=matches<=limit;
 }
 $("more").onclick=()=>{limit+=30;render()};
 $("term").oninput=$("source").onchange=()=>{clearTimeout(timer);limit=30;timer=setTimeout(render,160)};

@@ -922,6 +922,10 @@ export class Commerce {
     t.status = next;
     t.history.push([next, Date.now()]);
     this.sql.exec("UPDATE tickets SET data=? WHERE id=?", enc(t), t.id);
+    if (!this.admin && old === "Quote ready" &&
+        (next === "Order placed" || next === "Checking stock")) {
+      enqueue(this.store,t.id,t.history.at(-1)[1],t.history.length-1);
+    }
   }
   write({ op, data: a, version }, client) {
     check(a && typeof a === "object" && typeof op === "string");
