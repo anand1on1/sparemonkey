@@ -30,7 +30,7 @@ details{margin-block:20px}summary{cursor:pointer;font-weight:650}p{color:#495973
 <div class="row"><input id="address" type="email" required aria-label="Verified recipient" placeholder="Verified recipient"><button id="test">Send test and activate</button></div></div></section>
 <script>
 const $=id=>document.getElementById(id),fmt=n=>n.toLocaleString("en-IN");
-let pack,bytes,limit=30,timer,cache;
+let pack,bytes,limit=30,timer,cache,packs=[];
 const api=async (op,data,id)=>{
  const url="/shop/api/store"+(data?"":"?"+new URLSearchParams({op,...(id?{id}:{})}));
  const response=await fetch(url,{cache:"no-store",redirect:"error",method:data?"POST":"GET",
@@ -45,7 +45,13 @@ function settings(d){
  $("settings").hidden=!d.bound||!!d.recipient;
 }
 function list(rows){
+ packs=rows;
  $("sets").replaceChildren(...rows.map(r=>new Option(r.name+" · "+fmt(r.n)+" pairs",r.id)));
+ const total=rows.reduce((n,r)=>n+r.n,0);
+ if(rows.length>1&&total<=350000){
+  const all=new Option("All saved packs · "+fmt(total)+" pairs","all");
+  $("sets").prepend(all);all.selected=true;
+ }
  if(!rows.length)$("sets").add(new Option("No comparison packs yet",""));
  $("load").disabled=!rows.length;
  $("add").open=!rows.length;
@@ -57,9 +63,10 @@ function evidence(r){
 async function queue(button,r){
  button.disabled=true;
  try{
-   const v=(await api("truckStatus")).version;
+   const file=pack.docs[r[4][0][0]],note=evidence(r).slice(0,120);
+   const v=(await api("version")).v;
    const response=await fetch("/shop/api/store",{method:"POST",redirect:"error",headers:{"Content-Type":"application/json","X-SpareBucket-Write":"1"},
-     body:JSON.stringify({op:"references",version:v,data:{kind:"refs",file:pack.docs[r[4][0][0]],rows:[[r[2],r[1],r[3],r[4].length,evidence(r).slice(0,120),r[0]]]}})});
+     body:JSON.stringify({op:"references",version:v,data:{kind:"refs",file,rows:[[r[2],r[1],r[3],r[4].length,note,r[0]]]}})});
    const result=await response.json();
    if(!response.ok)throw Error(result.error||"Check the review queue.");
    button.textContent="In review";msg("Saved to the review queue for an independent fit check.");
@@ -97,6 +104,9 @@ async function decode(blob){
  !Array.isArray(p.pairs)||!p.pairs.length||p.pairs.length>350000||!p.pairs.every(r=>Array.isArray(r)&&r.length===7&&
  safe(r[0],50)&&safe(r[1],80)&&safe(r[2],50)&&safe(r[3],80)&&Array.isArray(r[4])&&r[4].length&&
  r[4].every(([i,n])=>Number.isInteger(i)&&p.docs[i]&&Number.isInteger(n)&&n>0)&&typeof r[5]==="string"&&typeof r[6]==="boolean"))throw Error("Invalid comparison data.");
+ return p;
+}
+function display(p){
  pack=p;limit=30;$("term").value="";
  cache=p.pairs.map(r=>r.slice(0,4).map(norm).join(" "));
  $("source").replaceChildren(new Option("All documents",""),...p.docs.map((s,i)=>new Option(s,String(i))));
@@ -105,7 +115,7 @@ async function decode(blob){
 function reset(){bytes=null;pack=null;cache=null;clearTimeout(timer);$("search").hidden=true;$("save").disabled=true}
 $("file").onchange=async()=>{
  reset();const f=$("file").files[0];if(!f)return;msg("Checking references…");
- try{const summary=await decode(f);bytes=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result.split(",")[1]);r.onerror=reject;r.readAsDataURL(f)});
+ try{const summary=display(await decode(f));bytes=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result.split(",")[1]);r.onerror=reject;r.readAsDataURL(f)});
  $("save").disabled=false;msg("Preview · "+summary)}catch(e){msg(e.message)}
 };
 $("save").onclick=async()=>{
@@ -121,9 +131,25 @@ $("save").onclick=async()=>{
 };
 $("load").onclick=async()=>{
  reset();msg("Loading private library…");
- try{const r=await api("deskPack",null,$("sets").value);
- msg("Private library · "+await decode(new Blob([Uint8Array.from(atob(r.data),s=>s.charCodeAt(0))])))}
- catch(e){msg(e.message)}
+ const selected=$("sets").value;
+ const chosen=packs.filter(r=>selected==="all"||r.id===selected);
+ $("load").disabled=$("sets").disabled=$("file").disabled=true;
+ try{
+  const merged={docs:[],pairs:[]};
+  for(const item of chosen){
+   const r=await api("deskPack",null,item.id);
+   const p=await decode(new Blob([Uint8Array.from(atob(r.data),s=>s.charCodeAt(0))]));
+   if(p.pairs.length!==item.n||merged.pairs.length+p.pairs.length>350000)throw Error("Check the pack or open it separately.");
+   const offset=merged.docs.length;
+   for(const doc of p.docs)merged.docs.push(doc);
+   for(const row of p.pairs){
+    if(offset)for(const ref of row[4])ref[0]+=offset;
+    merged.pairs.push(row);
+   }
+  }
+  msg("Private library · "+display(merged))
+ }catch(e){msg(e.message)}
+ finally{$("load").disabled=$("sets").disabled=$("file").disabled=false}
 };
 $("test").onclick=async()=>{
  if(!$("address").reportValidity())return;
