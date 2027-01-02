@@ -420,7 +420,7 @@ export class Commerce {
       if (manual) p.manual = manual;
       const truckFit = this.trucks?.details(id);
       if (truckFit) p.truckFit = truckFit;
-      p.links = comparisons(this,p.pn,p.b).map(({b,pn,check})=>({b,pn,check}));
+      p.links = comparisons(this,p.pn,p.b).map(({b,pn,check})=>({b,pn,...(check ? {check:true} : {})}));
     }
     if (privateFields) return p;
     p.name = cleanName(p.name);

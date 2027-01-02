@@ -43,6 +43,7 @@ test("approve and undo packs and older queue entries, preserving rejections and 
  assert.equal(after.live,4);assert.equal(after.flagged,1);assert.equal(after.pending,0);assert.equal(after.approved,1);
  await assert.rejects(call("deskApprove",before));await assert.rejects(call("deskApprove",after));
  assert.equal(part().links.length,3);assert.equal(part().mrp,200);
+ assert.deepEqual(part().links.find(r=>r.b==="Original"),{b:"Original",pn:"1234567"});
  assert.equal(part().links.find(r=>r.pn==="AA/101").check,true);
  assert.equal(part().links.some(r=>r.b==="Excluded"),false);
  assert.equal(read({q:"AA101"}).comparisons[0].pn,"0012");
